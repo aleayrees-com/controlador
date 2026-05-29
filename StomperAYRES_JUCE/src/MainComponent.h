@@ -62,15 +62,17 @@ private:
   void applyAbletonState(const AbletonState& state);
   void triggerTempoPulse();
   void updateTunerFromAudio();
+  void updateTunerVisualSmoothing(double now);
+  void resetTunerVisualSmoothing();
   void styleControls();
 
   void drawTopBar(juce::Graphics& g, juce::Rectangle<int> bounds);
   void drawFoot(juce::Graphics& g, const FootConfig& foot, juce::Rectangle<float> bounds);
   void drawActionRow(juce::Graphics& g, const FootAction& action, bool active, juce::Rectangle<float> bounds, juce::Colour activeColour);
   void drawTunerOverlay(juce::Graphics& g);
-  void drawCoarseTuner(juce::Graphics& g, juce::Rectangle<float>& body, const std::optional<NoteInfo>& note, int cents, int absCents);
-  void drawStrobeTuner(juce::Graphics& g, juce::Rectangle<float>& body, const std::optional<NoteInfo>& note, int cents, int absCents);
-  void drawMonoTunerFocus(juce::Graphics& g, juce::Rectangle<float>& body, const TunerState& state, const juce::String& emptyText);
+  void drawCoarseTuner(juce::Graphics& g, juce::Rectangle<float>& body, const std::optional<NoteInfo>& note, float visualCents, int absCents);
+  void drawStrobeTuner(juce::Graphics& g, juce::Rectangle<float>& body, const std::optional<NoteInfo>& note, float visualCents, int absCents);
+  void drawMonoTunerFocus(juce::Graphics& g, juce::Rectangle<float>& body, const TunerState& state, const juce::String& emptyText, float visualCents);
   void drawPolyTuner(juce::Graphics& g, juce::Rectangle<float>& body);
 
   void timerCallback() override;
@@ -129,6 +131,12 @@ private:
   double polyFallbackCandidateLastSeenMs_ = -1000.0;
   int polyFallbackCandidateMidi_ = -1;
   TuningProfile polyFallbackCandidateProfile_ = TuningProfile::Auto;
+  double lastTunerVisualMs_ = 0.0;
+  float visualTunerCents_ = 0.0f;
+  int visualTunerMidi_ = -1;
+  std::array<float, 7> visualPolyCents_{};
+  std::array<float, 7> visualPolyActivity_{};
+  std::array<int, 7> visualPolyMidi_{{-1, -1, -1, -1, -1, -1, -1}};
   double lastTunerAnalysisMs_ = 0.0;
   double lastTunerRepaintMs_ = 0.0;
   double audioSampleRate_ = 48000.0;

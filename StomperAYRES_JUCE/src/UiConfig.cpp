@@ -14,6 +14,22 @@ constexpr int polyCentsPerRow = 10;
 constexpr double polyFocusDelay = 320.0;
 constexpr double polyFallbackCandidateGapMs = 800.0;
 constexpr double polyFocusHoldMs = 2000.0;
+constexpr double tunerVisualCentsResponseMs = 112.0;
+constexpr double polyVisualCentsResponseMs = 142.0;
+constexpr double polyVisualActivityResponseMs = 96.0;
+
+float visualLerp(float current, float target, double elapsedMs, double responseMs) {
+  if (!std::isfinite(current)) {
+    return target;
+  }
+  if (!std::isfinite(target) || !std::isfinite(elapsedMs) || elapsedMs <= 0.0) {
+    return current;
+  }
+
+  const double safeElapsed = std::clamp(elapsedMs, 0.0, 120.0);
+  const float amount = static_cast<float>(1.0 - std::exp(-safeElapsed / responseMs));
+  return current + ((target - current) * std::clamp(amount, 0.0f, 1.0f));
+}
 
 } // namespace
 
@@ -87,6 +103,35 @@ int polyMatrixRowForCents(int cents) {
   const int rowDistance = 1 + ((absoluteCents - polyDeadbandCents - 1) / polyCentsPerRow);
   const int direction = cents > 0 ? -1 : 1;
   return std::clamp(polyCenter + (direction * rowDistance), 0, polyRows - 1);
+}
+
+float polyMatrixRowPositionForCents(float cents) {
+  if (!std::isfinite(cents)) {
+    return static_cast<float>(polyCenter);
+  }
+
+  const float absoluteCents = std::abs(cents);
+  if (absoluteCents <= static_cast<float>(polyDeadbandCents)) {
+    return static_cast<float>(polyCenter);
+  }
+
+  const float rowDistance = (absoluteCents - static_cast<float>(polyDeadbandCents)) / static_cast<float>(polyCentsPerRow);
+  const float direction = cents > 0.0f ? -1.0f : 1.0f;
+  return std::clamp(static_cast<float>(polyCenter) + (direction * rowDistance), 0.0f, static_cast<float>(polyRows - 1));
+}
+
+float smoothTunerVisualCents(float currentCents, float targetCents, double elapsedMs) {
+  return visualLerp(currentCents, targetCents, elapsedMs, tunerVisualCentsResponseMs);
+}
+
+float smoothPolyVisualCents(float currentCents, float targetCents, double elapsedMs) {
+  return visualLerp(currentCents, targetCents, elapsedMs, polyVisualCentsResponseMs);
+}
+
+float smoothPolyVisualActivity(float currentActivity, bool targetActive, double elapsedMs) {
+  const float targetActivity = targetActive ? 1.0f : 0.0f;
+  const float activity = visualLerp(currentActivity, targetActivity, elapsedMs, polyVisualActivityResponseMs);
+  return std::clamp(activity, 0.0f, 1.0f);
 }
 
 bool shouldShowPolyFocus(bool fallbackMono, int activeStringCount, double stableMs) {

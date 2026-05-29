@@ -11,7 +11,9 @@ constexpr double tunerHoldMs = 1200.0;
 constexpr double polyTunerHoldMs = 240.0;
 constexpr double tunerFrameMs = 50.0;
 constexpr double polyTunerFrameMs = 90.0;
-constexpr double staticTunerRepaintMs = 33.0;
+constexpr double staticTunerRepaintMs = 16.0;
+constexpr float tunerVisualSnapCents = 42.0f;
+constexpr float polyVisualActiveFloor = 0.035f;
 
 juce::Colour bgColour() { return juce::Colour(0xff050505); }
 juce::Colour panelColour() { return juce::Colour(0xf0111114); }
@@ -188,6 +190,7 @@ MainComponent::MainComponent() {
     polyFallbackCandidateLastSeenMs_ = -1000.0;
     polyFallbackCandidateMidi_ = -1;
     polyFallbackCandidateProfile_ = TuningProfile::Auto;
+    resetTunerVisualSmoothing();
     repaint();
   };
 
@@ -379,6 +382,7 @@ void MainComponent::setTunerEnabled(bool enabled) {
   tunerButton_.setButtonText(enabled ? "Tuner ON" : "Tuner");
   tunerTypeBox_.setVisible(ui::shouldShowTunerTypeSelector(enabled));
 
+  resetTunerVisualSmoothing();
   if (enabled) {
     startTunerAudio();
   } else {
@@ -621,6 +625,58 @@ void MainComponent::updateTunerFromAudio() {
   }
 }
 
+void MainComponent::resetTunerVisualSmoothing() {
+  lastTunerVisualMs_ = 0.0;
+  visualTunerCents_ = 0.0f;
+  visualTunerMidi_ = -1;
+  visualPolyCents_.fill(0.0f);
+  visualPolyActivity_.fill(0.0f);
+  visualPolyMidi_.fill(-1);
+}
+
+void MainComponent::updateTunerVisualSmoothing(double now) {
+  if (!tunerEnabled_.load()) {
+    return;
+  }
+
+  const double elapsedMs = lastTunerVisualMs_ > 0.0 ? now - lastTunerVisualMs_ : staticTunerRepaintMs;
+  lastTunerVisualMs_ = now;
+
+  const int targetMidi = tunerState_.note ? tunerState_.note->midi : -1;
+  const float targetCents = tunerState_.note ? static_cast<float>(tunerState_.note->cents) : 0.0f;
+  if (targetMidi >= 0) {
+    const bool shouldSnap = targetMidi != visualTunerMidi_
+      || std::abs(targetCents - visualTunerCents_) > tunerVisualSnapCents;
+    visualTunerCents_ = shouldSnap ? targetCents : ui::smoothTunerVisualCents(visualTunerCents_, targetCents, elapsedMs);
+  } else {
+    visualTunerCents_ = ui::smoothTunerVisualCents(visualTunerCents_, 0.0f, elapsedMs);
+  }
+  visualTunerMidi_ = targetMidi;
+
+  const auto& lanes = polyTunerState_.strings;
+  for (std::size_t index = 0; index < visualPolyCents_.size(); ++index) {
+    const bool hasLane = index < lanes.size();
+    const bool active = hasLane && lanes[index].active;
+    const int laneMidi = hasLane ? lanes[index].string.midi : -1;
+    const float laneCents = hasLane ? static_cast<float>(lanes[index].cents) : 0.0f;
+
+    if (laneMidi != visualPolyMidi_[index]) {
+      visualPolyCents_[index] = laneCents;
+      visualPolyActivity_[index] = active ? 1.0f : 0.0f;
+      visualPolyMidi_[index] = laneMidi;
+      continue;
+    }
+
+    if (active) {
+      visualPolyCents_[index] = ui::smoothPolyVisualCents(visualPolyCents_[index], laneCents, elapsedMs);
+    }
+    visualPolyActivity_[index] = ui::smoothPolyVisualActivity(visualPolyActivity_[index], active, elapsedMs);
+    if (!active && visualPolyActivity_[index] < polyVisualActiveFloor) {
+      visualPolyActivity_[index] = 0.0f;
+    }
+  }
+}
+
 void MainComponent::drawTopBar(juce::Graphics& g, juce::Rectangle<int> bounds) {
   g.setColour(juce::Colour(0xf409090a));
   g.fillRect(bounds);
@@ -806,9 +862,9 @@ void MainComponent::drawActionRow(juce::Graphics& g, const FootAction& action, b
   g.drawFittedText(ccLabel(action), ccArea.toNearestInt(), juce::Justification::centredRight, 1, 0.70f);
 }
 
-void MainComponent::drawCoarseTuner(juce::Graphics& g, juce::Rectangle<float>& body, const std::optional<NoteInfo>& note, int cents, int absCents) {
+void MainComponent::drawCoarseTuner(juce::Graphics& g, juce::Rectangle<float>& body, const std::optional<NoteInfo>& note, float visualCents, int absCents) {
   auto bars = body.removeFromTop(176.0f).reduced(120.0f, 18.0f);
-  const int activeIndex = juce::jlimit(0, 9, static_cast<int>(std::round(((juce::jlimit(-50, 50, cents) + 50.0) / 100.0) * 9.0)));
+  const int activeIndex = juce::jlimit(0, 9, static_cast<int>(std::round(((juce::jlimit(-50.0f, 50.0f, visualCents) + 50.0f) / 100.0f) * 9.0f)));
   for (int i = 0; i < 10; ++i) {
     auto bar = bars.removeFromLeft(bars.getWidth() / static_cast<float>(10 - i)).reduced(5.0f, 0.0f);
     const bool centre = i == 4 || i == 5;
@@ -818,13 +874,13 @@ void MainComponent::drawCoarseTuner(juce::Graphics& g, juce::Rectangle<float>& b
   }
 }
 
-void MainComponent::drawStrobeTuner(juce::Graphics& g, juce::Rectangle<float>& body, const std::optional<NoteInfo>& note, int cents, int absCents) {
+void MainComponent::drawStrobeTuner(juce::Graphics& g, juce::Rectangle<float>& body, const std::optional<NoteInfo>& note, float visualCents, int absCents) {
   auto region = body.removeFromTop(250.0f).reduced(42.0f, 8.0f);
   auto labels = region.removeFromTop(34.0f);
   g.setFont(bodyFont(17.0f, juce::Font::bold));
-  g.setColour(note && cents < -inTuneCents ? redGlowColour() : mutedColour().withAlpha(0.45f));
+  g.setColour(note && visualCents < -inTuneCents ? redGlowColour() : mutedColour().withAlpha(0.45f));
   g.drawText("FLAT", labels.removeFromLeft(160.0f), juce::Justification::centredLeft);
-  g.setColour(note && cents > inTuneCents ? redGlowColour() : mutedColour().withAlpha(0.45f));
+  g.setColour(note && visualCents > inTuneCents ? redGlowColour() : mutedColour().withAlpha(0.45f));
   g.drawText("SHARP", labels.removeFromRight(160.0f), juce::Justification::centredRight);
   g.setColour(note && absCents <= inTuneCents ? greenColour() : mutedColour());
   g.drawText(note && absCents <= inTuneCents ? "LOCK" : "STROBE", labels, juce::Justification::centred);
@@ -837,10 +893,10 @@ void MainComponent::drawStrobeTuner(juce::Graphics& g, juce::Rectangle<float>& b
 
   const float spacing = 56.0f;
   const float segmentWidth = 24.0f;
-  const int clampedCents = juce::jlimit(-50, 50, cents);
+  const float clampedCents = juce::jlimit(-50.0f, 50.0f, visualCents);
   const double speed = note && absCents > inTuneCents ? juce::jlimit(90.0, 820.0, static_cast<double>(std::abs(clampedCents)) * 18.0) : 0.0;
   const float phase = speed > 0.0 ? static_cast<float>(std::fmod((nowMs() / 1000.0) * speed, static_cast<double>(spacing))) : 0.0f;
-  const float offset = clampedCents > 0 ? phase : -phase;
+  const float offset = clampedCents > 0.0f ? phase : -phase;
   const auto strobeColour = note && absCents <= inTuneCents ? greenColour().brighter(0.25f) : juce::Colour(0xff18d8ff);
 
   for (float y = strip.getY() + 14.0f; y < strip.getBottom() - 12.0f; y += 30.0f) {
@@ -857,20 +913,24 @@ void MainComponent::drawStrobeTuner(juce::Graphics& g, juce::Rectangle<float>& b
   g.fillRect(juce::Rectangle<float>(centerX - 2.0f, strip.getY() + 10.0f, 4.0f, strip.getHeight() - 20.0f));
 }
 
-void MainComponent::drawMonoTunerFocus(juce::Graphics& g, juce::Rectangle<float>& body, const TunerState& state, const juce::String& emptyText) {
+void MainComponent::drawMonoTunerFocus(juce::Graphics& g, juce::Rectangle<float>& body, const TunerState& state, const juce::String& emptyText, float visualCents) {
   const auto note = state.note;
   const juce::String label = note ? toJuce(note->label) : "--";
-  const int cents = note ? note->cents : 0;
   const int absCents = note ? note->absCents : 999;
 
   auto meter = body.removeFromTop(132.0f).reduced(72.0f, 22.0f);
   const float centerX = meter.getCentreX();
-  const float needleX = centerX + juce::jlimit(-50.0f, 50.0f, static_cast<float>(cents)) * (meter.getWidth() / 100.0f);
+  const float needleX = centerX + juce::jlimit(-50.0f, 50.0f, visualCents) * (meter.getWidth() / 100.0f);
   g.setColour(juce::Colour(0xff303035));
   g.fillRoundedRectangle(meter.withHeight(6.0f).withCentre({centerX, meter.getCentreY()}), 3.0f);
   g.setColour(greenColour().withAlpha(0.34f));
   g.fillRoundedRectangle(centerX - 58.0f, meter.getCentreY() - 42.0f, 116.0f, 84.0f, 10.0f);
-  g.setColour(absCents <= inTuneCents ? greenColour().brighter() : redGlowColour());
+  const auto needleColour = absCents <= inTuneCents ? greenColour().brighter() : redGlowColour();
+  g.setColour(needleColour.withAlpha(0.18f));
+  g.fillRoundedRectangle(needleX - 18.0f, meter.getCentreY() - 48.0f, 36.0f, 96.0f, 12.0f);
+  g.setColour(needleColour.withAlpha(0.42f));
+  g.fillRoundedRectangle(needleX - 8.0f, meter.getCentreY() - 55.0f, 16.0f, 110.0f, 6.0f);
+  g.setColour(needleColour);
   g.fillRoundedRectangle(needleX - 3.0f, meter.getCentreY() - 54.0f, 6.0f, 108.0f, 3.0f);
 
   auto notes = body.removeFromTop(178.0f);
@@ -890,7 +950,7 @@ void MainComponent::drawMonoTunerFocus(juce::Graphics& g, juce::Rectangle<float>
 
 void MainComponent::drawPolyTuner(juce::Graphics& g, juce::Rectangle<float>& body) {
   if (polyTunerState_.fallbackMono && polyTunerState_.mono.note) {
-    drawMonoTunerFocus(g, body, polyTunerState_.mono, "sem sinal");
+    drawMonoTunerFocus(g, body, polyTunerState_.mono, "sem sinal", visualTunerCents_);
     return;
   }
 
@@ -928,9 +988,9 @@ void MainComponent::drawPolyTuner(juce::Graphics& g, juce::Rectangle<float>& bod
   const float ledSize = juce::jlimit(18.0f, 31.0f, juce::jmin(cellW * 0.34f, cellH * 0.72f));
   const float ledCorner = juce::jmin(5.0f, ledSize * 0.20f);
 
-  auto ledBounds = [&](int column, int row) {
+  auto ledBounds = [&](int column, float row) {
     const float x = grid.getX() + (static_cast<float>(column) + 0.5f) * cellW;
-    const float y = grid.getY() + (static_cast<float>(row) + 0.5f) * cellH;
+    const float y = grid.getY() + (row + 0.5f) * cellH;
     return juce::Rectangle<float>(x - ledSize * 0.5f, y - ledSize * 0.5f, ledSize, ledSize);
   };
 
@@ -943,7 +1003,7 @@ void MainComponent::drawPolyTuner(juce::Graphics& g, juce::Rectangle<float>& bod
   for (int column = 0; column < columns; ++column) {
     for (int row = 0; row < rows; ++row) {
       const bool isCenter = row == centerRow;
-      auto led = ledBounds(column, row);
+      auto led = ledBounds(column, static_cast<float>(row));
       g.setColour(isCenter ? greenColour().withAlpha(0.14f) : juce::Colour(0xff222226));
       g.fillRoundedRectangle(led, ledCorner);
     }
@@ -951,22 +1011,34 @@ void MainComponent::drawPolyTuner(juce::Graphics& g, juce::Rectangle<float>& bod
 
   for (int index = 0; index < columns; ++index) {
     const auto& lane = lanes[static_cast<std::size_t>(index)];
-    if (lane.active) {
-      const int activeRow = ui::polyMatrixRowForCents(lane.cents);
+    const float activity = index < static_cast<int>(visualPolyActivity_.size())
+      ? visualPolyActivity_[static_cast<std::size_t>(index)]
+      : (lane.active ? 1.0f : 0.0f);
+    const bool visuallyActive = activity > polyVisualActiveFloor;
+    const float labelX = grid.getX() + (static_cast<float>(index) + 0.5f) * cellW;
+
+    if (visuallyActive) {
+      const float visualCents = index < static_cast<int>(visualPolyCents_.size())
+        ? visualPolyCents_[static_cast<std::size_t>(index)]
+        : static_cast<float>(lane.cents);
+      const float activeRow = ui::polyMatrixRowPositionForCents(visualCents);
       auto led = ledBounds(index, activeRow);
-      const auto activeColour = lane.inTune ? greenColour().brighter(0.2f) : redGlowColour();
-      g.setColour(activeColour.withAlpha(0.22f));
+      const auto activeColour = std::abs(visualCents) <= static_cast<float>(inTuneCents) ? greenColour().brighter(0.2f) : redGlowColour();
+      const float railTop = juce::jmin(led.getCentreY(), ledBounds(index, static_cast<float>(centerRow)).getCentreY());
+      const float railHeight = std::abs(led.getCentreY() - ledBounds(index, static_cast<float>(centerRow)).getCentreY());
+      g.setColour(activeColour.withAlpha(0.10f * activity));
+      g.fillRoundedRectangle(labelX - ledSize * 0.11f, railTop, ledSize * 0.22f, juce::jmax(2.0f, railHeight), ledCorner);
+      g.setColour(activeColour.withAlpha(0.22f * activity));
       g.fillRoundedRectangle(led.expanded(7.0f), ledCorner + 4.0f);
-      g.setColour(activeColour);
+      g.setColour(activeColour.withAlpha(0.58f + (0.42f * activity)));
       g.fillRoundedRectangle(led, ledCorner);
       g.setColour(textColour().withAlpha(0.18f));
       g.drawRoundedRectangle(led.reduced(2.0f), ledCorner, 1.0f);
     }
 
-    const float labelX = grid.getX() + (static_cast<float>(index) + 0.5f) * cellW;
     auto label = matrixLabel.withX(labelX - cellW * 0.5f).withWidth(cellW);
     g.setFont(displayFont(28.0f, juce::Font::bold));
-    g.setColour(lane.active ? textColour() : mutedColour().withAlpha(0.36f));
+    g.setColour(visuallyActive ? textColour().withAlpha(0.52f + (0.48f * activity)) : mutedColour().withAlpha(0.36f));
     g.drawText(toJuce(lane.string.label), label, juce::Justification::centred);
   }
 
@@ -1007,32 +1079,33 @@ void MainComponent::drawTunerOverlay(juce::Graphics& g) {
   auto body = panel.reduced(54.0f, 28.0f);
   const auto state = tunerState_;
   const auto note = state.note;
-  const int cents = note ? note->cents : 0;
   const int absCents = note ? note->absCents : 999;
 
   if (tunerType_ == "poly") {
     drawPolyTuner(g, body);
   } else {
     if (tunerType_ == "coarse") {
-      drawCoarseTuner(g, body, note, cents, absCents);
+      drawCoarseTuner(g, body, note, visualTunerCents_, absCents);
     } else {
-      drawStrobeTuner(g, body, note, cents, absCents);
+      drawStrobeTuner(g, body, note, visualTunerCents_, absCents);
     }
-    drawMonoTunerFocus(g, body, state, "sem sinal");
+    drawMonoTunerFocus(g, body, state, "sem sinal", visualTunerCents_);
   }
 
   juce::String centsText;
   if (tunerType_ == "poly") {
     if (polyTunerState_.fallbackMono && polyTunerState_.mono.note) {
       const auto monoNote = polyTunerState_.mono.note;
-      centsText = monoNote->absCents <= inTuneCents ? "FOCUS: " + toJuce(monoNote->label) + " OK" : "FOCUS: " + toJuce(monoNote->label) + " " + juce::String(monoNote->cents) + " cents";
+      const int shownCents = static_cast<int>(std::round(visualTunerCents_));
+      centsText = std::abs(shownCents) <= inTuneCents ? "FOCUS: " + toJuce(monoNote->label) + " OK" : "FOCUS: " + toJuce(monoNote->label) + " " + juce::String(shownCents) + " cents";
     } else if (polyTunerState_.activeStringCount > 0) {
       centsText = juce::String(polyTunerState_.activeStringCount) + " strings | " + profileLabel(polyTunerState_.profile);
     } else {
       centsText = "sem sinal";
     }
   } else {
-    centsText = !note ? "sem sinal" : absCents <= inTuneCents ? "no centro" : juce::String(cents) + " cents";
+    const int shownCents = static_cast<int>(std::round(visualTunerCents_));
+    centsText = !note ? "sem sinal" : std::abs(shownCents) <= inTuneCents ? "no centro" : juce::String(shownCents) + " cents";
   }
 
   g.setColour(textColour());
@@ -1055,6 +1128,7 @@ void MainComponent::timerCallback() {
   const double now = nowMs();
   pollAbletonBridge();
   updateTunerFromAudio();
+  updateTunerVisualSmoothing(now);
 
   if (!midiInput_ && now - lastMidiConnectAttemptMs_ > 2500.0) {
     lastMidiConnectAttemptMs_ = now;

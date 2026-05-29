@@ -525,6 +525,14 @@ void testUiRules() {
   require(stomper::ui::polyMatrixRowForCents(36) == 0, "very sharp strings should clamp to top row");
   require(stomper::ui::polyMatrixRowForCents(-12) > stomper::ui::polyMatrixCenterRow(), "flat strings should light below center");
   require(stomper::ui::polyMatrixRowForCents(-36) == stomper::ui::polyMatrixRows() - 1, "very flat strings should clamp to bottom row");
+  require(stomper::ui::polyMatrixRowPositionForCents(0.0f) == static_cast<float>(stomper::ui::polyMatrixCenterRow()), "visual poly row should rest at center when in tune");
+  require(stomper::ui::polyMatrixRowPositionForCents(14.0f) < static_cast<float>(stomper::ui::polyMatrixCenterRow()), "visual sharp strings should move upward continuously");
+  require(stomper::ui::polyMatrixRowPositionForCents(-14.0f) > static_cast<float>(stomper::ui::polyMatrixCenterRow()), "visual flat strings should move downward continuously");
+  require(stomper::ui::polyMatrixRowPositionForCents(80.0f) == 0.0f, "visual poly row should clamp very sharp values");
+  require(stomper::ui::smoothTunerVisualCents(0.0f, 40.0f, 16.0) > 0.0f, "visual cents should move toward new readings");
+  require(stomper::ui::smoothTunerVisualCents(0.0f, 40.0f, 16.0) < 40.0f, "visual cents should not jump to new readings in one frame");
+  require(stomper::ui::smoothPolyVisualActivity(0.0f, true, 16.0) > 0.0f, "poly LEDs should fade in instead of snapping on");
+  require(stomper::ui::smoothPolyVisualActivity(1.0f, false, 16.0) < 1.0f, "poly LEDs should fade out instead of snapping off");
   require(!stomper::ui::shouldShowPolyFocus(true, 1, 120.0), "poly mode should not jump to fine before focus stabilizes");
   require(stomper::ui::shouldShowPolyFocus(true, 1, 360.0), "poly mode should open fine after a stable single string");
   require(stomper::ui::shouldShowPolyFocus(true, 3, 360.0), "poly mode should trust single-string fallback even when harmonics light extra lanes");
