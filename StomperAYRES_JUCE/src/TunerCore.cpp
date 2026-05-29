@@ -19,8 +19,12 @@ constexpr double resonanceFallbackMinEnergy = 0.32;
 constexpr double resonanceFallbackMaxSecondConfidence = 1.05;
 constexpr double resonanceFallbackMaxNonHarmonicConfidence = 0.50;
 constexpr double resonanceFallbackMinHarmonicConfidence = 0.40;
+constexpr double weakGStrumMinConfidence = 0.12;
+constexpr double weakGStrumMinEnergy = 0.035;
+constexpr double weakGStrumSignalRatioScale = 0.35;
 constexpr int lowResonanceMaxMidi = 45;
 constexpr int thirdHarmonicMidiDistance = 19;
+constexpr int guitarGMidi = 55;
 
 bool isFinitePositive(double value) {
   return std::isfinite(value) && value > 0.0;
@@ -242,16 +246,35 @@ ProfileAnalysis analyseProfile(const float* buffer,
     return sum + candidate.score;
   });
 
+  std::vector<bool> strictActive(candidates.size(), false);
+  int strictActiveCount = 0;
+  for (std::size_t i = 0; i < candidates.size(); ++i) {
+    const auto& candidate = candidates[i];
+    const double confidence = analysis.strongestScore > 0.0 ? candidate.score / analysis.strongestScore : 0.0;
+    const double signalRatio = rms > 0.0 ? candidate.score / (rms * rms) : 0.0;
+    strictActive[i] = confidence >= polyOptions.minStringConfidence && signalRatio >= polyOptions.minSignalRatio;
+    if (strictActive[i]) {
+      ++strictActiveCount;
+    }
+  }
+
   analysis.strings.reserve(strings.size());
   for (std::size_t i = 0; i < strings.size(); ++i) {
     const auto& candidate = candidates[i];
     const double confidence = analysis.strongestScore > 0.0 ? candidate.score / analysis.strongestScore : 0.0;
     const double signalRatio = rms > 0.0 ? candidate.score / (rms * rms) : 0.0;
-    const bool active = confidence >= polyOptions.minStringConfidence && signalRatio >= polyOptions.minSignalRatio;
+    const double energy = totalScore > 0.0 ? candidate.score / totalScore : 0.0;
+    const bool weakGInFullStrum = profile == TuningProfile::GuitarStandard
+      && strings[i].midi == guitarGMidi
+      && strictActiveCount >= 4
+      && confidence >= weakGStrumMinConfidence
+      && energy >= weakGStrumMinEnergy
+      && signalRatio >= polyOptions.minSignalRatio * weakGStrumSignalRatioScale;
+    const bool active = strictActive[i] || weakGInFullStrum;
     PolyStringState stringState;
     stringState.string = strings[i];
     stringState.active = active;
-    stringState.energy = totalScore > 0.0 ? candidate.score / totalScore : 0.0;
+    stringState.energy = energy;
     stringState.confidence = confidence;
     stringState.cents = candidate.cents;
     stringState.absCents = std::abs(candidate.cents);

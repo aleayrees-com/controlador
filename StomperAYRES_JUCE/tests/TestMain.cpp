@@ -393,6 +393,12 @@ void testPolyTunerCore() {
   require(!frontLoadedGuitarState.fallbackMono, "front-loaded full guitar strum should stay in poly matrix mode");
   require(frontLoadedGuitarState.activeStringCount >= 3, "front-loaded full guitar strum should keep more than one string lane active");
 
+  const auto weakGStageStrum = weightedChord({{82.4069, 1.0}, {110.0, 0.60}, {146.832, 0.50}, {195.998, 0.45}, {246.942, 0.85}, {329.628, 0.68}}, 48000.0, 8192);
+  const auto weakGStageStrumState = stomper::getPolyTunerState(weakGStageStrum.data(), static_cast<int>(weakGStageStrum.size()), 48000.0);
+  require(weakGStageStrumState.active, "stage full guitar strum with weak G should be active");
+  require(!weakGStageStrumState.fallbackMono, "stage full guitar strum with weak G should stay in poly matrix mode");
+  require(weakGStageStrumState.strings.size() == 6 && weakGStageStrumState.strings[3].active, "stage full guitar strum should keep the G string visible even when it is weaker");
+
   const auto single = sine(82.4069, 48000.0, 8192);
   const auto singleState = stomper::getPolyTunerState(single.data(), static_cast<int>(single.size()), 48000.0);
   require(singleState.active, "single string in poly mode should remain active");
