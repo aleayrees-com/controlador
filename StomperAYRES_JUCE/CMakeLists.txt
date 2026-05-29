@@ -69,4 +69,7 @@ add_executable(StomperAYRESCoreTests
 )
 
 target_include_directories(StomperAYRESCoreTests PRIVATE src)
+target_compile_definitions(StomperAYRESCoreTests PRIVATE
+  STOMPER_TEST_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures"
+)
 add_test(NAME StomperAYRESCoreTests COMMAND StomperAYRESCoreTests)

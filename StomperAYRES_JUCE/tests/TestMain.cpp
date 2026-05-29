@@ -4,20 +4,155 @@
 #include "TunerCore.h"
 #include "UiConfig.h"
 
+#include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
+#include <filesystem>
+#include <fstream>
 #include <iostream>
+#include <set>
+#include <sstream>
 #include <string>
 #include <vector>
 
+#ifndef STOMPER_TEST_FIXTURE_DIR
+#define STOMPER_TEST_FIXTURE_DIR ""
+#endif
+
 namespace {
+
+struct WavFixture {
+  int sampleRate = 0;
+  int channels = 0;
+  int bitsPerSample = 0;
+  std::vector<std::vector<float>> samplesByChannel;
+};
 
 void require(bool condition, const std::string& message) {
   if (!condition) {
     std::cerr << "FAIL: " << message << '\n';
     std::exit(1);
   }
+}
+
+std::uint16_t readLe16(const std::vector<std::uint8_t>& bytes, std::size_t offset) {
+  return static_cast<std::uint16_t>(bytes[offset] | (bytes[offset + 1] << 8));
+}
+
+std::uint32_t readLe32(const std::vector<std::uint8_t>& bytes, std::size_t offset) {
+  return static_cast<std::uint32_t>(bytes[offset])
+    | (static_cast<std::uint32_t>(bytes[offset + 1]) << 8)
+    | (static_cast<std::uint32_t>(bytes[offset + 2]) << 16)
+    | (static_cast<std::uint32_t>(bytes[offset + 3]) << 24);
+}
+
+std::string chunkId(const std::vector<std::uint8_t>& bytes, std::size_t offset) {
+  return std::string(reinterpret_cast<const char*>(bytes.data() + offset), 4);
+}
+
+std::int32_t readSigned24(const std::vector<std::uint8_t>& bytes, std::size_t offset) {
+  std::int32_t value = static_cast<std::int32_t>(bytes[offset])
+    | (static_cast<std::int32_t>(bytes[offset + 1]) << 8)
+    | (static_cast<std::int32_t>(bytes[offset + 2]) << 16);
+  if ((value & 0x00800000) != 0) {
+    value |= static_cast<std::int32_t>(0xff000000);
+  }
+  return value;
+}
+
+float decodePcmSample(const std::vector<std::uint8_t>& bytes, std::size_t offset, int bitsPerSample) {
+  if (bitsPerSample == 16) {
+    const auto value = static_cast<std::int16_t>(readLe16(bytes, offset));
+    return static_cast<float>(value) / 32768.0f;
+  }
+  if (bitsPerSample == 24) {
+    return static_cast<float>(readSigned24(bytes, offset)) / 8388608.0f;
+  }
+  if (bitsPerSample == 32) {
+    const auto value = static_cast<std::int32_t>(readLe32(bytes, offset));
+    return static_cast<float>(value) / 2147483648.0f;
+  }
+  return 0.0f;
+}
+
+WavFixture readWavFixture(const std::filesystem::path& path) {
+  std::ifstream input(path, std::ios::binary);
+  require(input.good(), "real tuner capture fixture should be available at " + path.string());
+
+  std::vector<std::uint8_t> bytes((std::istreambuf_iterator<char>(input)), {});
+  require(bytes.size() > 44, "real tuner capture fixture should contain a complete WAV header");
+  require(chunkId(bytes, 0) == "RIFF" && chunkId(bytes, 8) == "WAVE", "real tuner capture fixture should be a RIFF/WAVE file");
+
+  std::size_t fmtOffset = 0;
+  std::size_t fmtSize = 0;
+  std::size_t dataOffset = 0;
+  std::size_t dataSize = 0;
+  for (std::size_t offset = 12; offset + 8 <= bytes.size();) {
+    const auto id = chunkId(bytes, offset);
+    const auto size = static_cast<std::size_t>(readLe32(bytes, offset + 4));
+    const auto payloadOffset = offset + 8;
+    if (payloadOffset + size > bytes.size()) {
+      break;
+    }
+    if (id == "fmt ") {
+      fmtOffset = payloadOffset;
+      fmtSize = size;
+    } else if (id == "data") {
+      dataOffset = payloadOffset;
+      dataSize = size;
+      break;
+    }
+    offset = payloadOffset + size + (size % 2);
+  }
+
+  require(fmtOffset > 0 && fmtSize >= 16, "real tuner capture fixture should contain a PCM fmt chunk");
+  require(dataOffset > 0 && dataSize > 0, "real tuner capture fixture should contain audio data");
+
+  const int audioFormat = static_cast<int>(readLe16(bytes, fmtOffset));
+  WavFixture fixture;
+  fixture.channels = static_cast<int>(readLe16(bytes, fmtOffset + 2));
+  fixture.sampleRate = static_cast<int>(readLe32(bytes, fmtOffset + 4));
+  const int blockAlign = static_cast<int>(readLe16(bytes, fmtOffset + 12));
+  fixture.bitsPerSample = static_cast<int>(readLe16(bytes, fmtOffset + 14));
+  require(audioFormat == 1, "real tuner capture fixture should use PCM integer samples");
+  require(fixture.channels > 0 && fixture.channels <= 8, "real tuner capture fixture should have a sane channel count");
+  require(fixture.bitsPerSample == 16 || fixture.bitsPerSample == 24 || fixture.bitsPerSample == 32, "real tuner capture fixture should use 16/24/32-bit PCM");
+  require(blockAlign == fixture.channels * (fixture.bitsPerSample / 8), "real tuner capture fixture should have the expected block alignment");
+
+  const int frameCount = static_cast<int>(dataSize / static_cast<std::size_t>(blockAlign));
+  fixture.samplesByChannel.assign(static_cast<std::size_t>(fixture.channels), std::vector<float>(static_cast<std::size_t>(frameCount)));
+  const int bytesPerSample = fixture.bitsPerSample / 8;
+  for (int frame = 0; frame < frameCount; ++frame) {
+    const std::size_t frameOffset = dataOffset + static_cast<std::size_t>(frame * blockAlign);
+    for (int channel = 0; channel < fixture.channels; ++channel) {
+      const std::size_t sampleOffset = frameOffset + static_cast<std::size_t>(channel * bytesPerSample);
+      fixture.samplesByChannel[static_cast<std::size_t>(channel)][static_cast<std::size_t>(frame)] = decodePcmSample(bytes, sampleOffset, fixture.bitsPerSample);
+    }
+  }
+  return fixture;
+}
+
+float peakInWindow(const std::vector<float>& samples, int start, int windowSize) {
+  float peak = 0.0f;
+  for (int i = 0; i < windowSize; ++i) {
+    peak = std::max(peak, std::abs(samples[static_cast<std::size_t>(start + i)]));
+  }
+  return peak;
+}
+
+std::string noteSetSummary(const std::set<std::string>& labels) {
+  std::ostringstream summary;
+  bool first = true;
+  for (const auto& label : labels) {
+    if (!first) {
+      summary << ',';
+    }
+    summary << label;
+    first = false;
+  }
+  return summary.str();
 }
 
 std::vector<float> sine(double frequency, double sampleRate, int samples) {
@@ -504,6 +639,71 @@ void testPolyTunerCore() {
   require(longGuitarState.active && longGuitarState.activeStringCount >= 5, "poly tuner should support public buffer sizes above 46340 samples");
 }
 
+void testRealTunerCaptureFixture() {
+  const auto fixture = readWavFixture(std::filesystem::path(STOMPER_TEST_FIXTURE_DIR) / "teste.wav");
+  require(fixture.sampleRate == 44100, "real tuner capture should preserve the recorded 44.1kHz sample rate");
+  require(fixture.channels == 2, "real tuner capture should preserve the recorded stereo Line 1/2 shape");
+  require(fixture.bitsPerSample == 24, "real tuner capture should preserve the recorded 24-bit PCM depth");
+
+  const int analysisChannel = std::min(1, fixture.channels - 1);
+  const auto& samples = fixture.samplesByChannel[static_cast<std::size_t>(analysisChannel)];
+  constexpr int windowSize = 8192;
+  constexpr int hopSize = 4096;
+  int intentionalFrames = 0;
+  int monoActiveFrames = 0;
+  int polyActiveFrames = 0;
+  int polyFocusFrames = 0;
+  int polyMatrixFrames = 0;
+  std::set<std::string> monoLabels;
+
+  for (int start = 0; start + windowSize <= static_cast<int>(samples.size()); start += hopSize) {
+    const float peak = peakInWindow(samples, start, windowSize);
+    if (!stomper::ui::shouldAnalyzeTunerInput(peak)) {
+      continue;
+    }
+
+    ++intentionalFrames;
+    const auto* frame = samples.data() + start;
+    const auto mono = stomper::getTunerState(frame, windowSize, static_cast<double>(fixture.sampleRate));
+    if (mono.active && mono.note) {
+      ++monoActiveFrames;
+      monoLabels.insert(mono.note->label);
+    }
+
+    const auto poly = stomper::getPolyTunerState(frame, windowSize, static_cast<double>(fixture.sampleRate));
+    if (poly.active) {
+      ++polyActiveFrames;
+      if (poly.fallbackMono) {
+        ++polyFocusFrames;
+      } else if (poly.activeStringCount >= 2) {
+        ++polyMatrixFrames;
+      }
+    }
+
+    if (intentionalFrames >= 12
+        && monoActiveFrames >= 8
+        && polyActiveFrames >= 8
+        && polyFocusFrames >= 2
+        && polyMatrixFrames >= 2
+        && monoLabels.size() >= 2) {
+      break;
+    }
+  }
+
+  const auto summary = "frames=" + std::to_string(intentionalFrames)
+    + " mono=" + std::to_string(monoActiveFrames)
+    + " poly=" + std::to_string(polyActiveFrames)
+    + " focus=" + std::to_string(polyFocusFrames)
+    + " matrix=" + std::to_string(polyMatrixFrames)
+    + " notes=" + noteSetSummary(monoLabels);
+  require(intentionalFrames >= 12, "real tuner capture should contain enough intentional signal frames: " + summary);
+  require(monoActiveFrames >= 8, "real tuner capture should produce stable mono tuner detections: " + summary);
+  require(polyActiveFrames >= 8, "real tuner capture should produce active poly tuner detections: " + summary);
+  require(polyFocusFrames >= 2, "real tuner capture should include unitary focus moments: " + summary);
+  require(polyMatrixFrames >= 2, "real tuner capture should include poly matrix moments: " + summary);
+  require(monoLabels.size() >= 2, "real tuner capture should exercise more than one played note: " + summary);
+}
+
 void testUiRules() {
   require(stomper::ui::targetFrameRateHz() == 144, "UI animation target should match 144Hz displays");
   require(stomper::ui::tapPulseDurationMs() >= 500.0, "tap pulse should last long enough to keep breathing after the hit");
@@ -563,6 +763,7 @@ int main() {
   testAbletonParser();
   testTunerCore();
   testPolyTunerCore();
+  testRealTunerCaptureFixture();
   testUiRules();
   std::cout << "All StomperAYRES core tests passed.\n";
   return 0;
