@@ -1,0 +1,1584 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>StomperAYRES Foot Display</title>
+  <style>
+    :root {
+      --bg: #030712;
+      --panel: rgba(15, 23, 42, .82);
+      --panel-strong: rgba(2, 6, 23, .90);
+      --border: rgba(148, 163, 184, .22);
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --green: #22c55e;
+      --blue: #38bdf8;
+      --amber: #f59e0b;
+      --red: #ef4444;
+      --radius: 30px;
+      --topbar-h: 76px;
+      --font: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      overflow: hidden;
+      color: var(--text);
+      font-family: var(--font);
+      background:
+        radial-gradient(circle at 14% 18%, rgba(34, 197, 94, .13), transparent 30%),
+        radial-gradient(circle at 85% 12%, rgba(56, 189, 248, .12), transparent 32%),
+        linear-gradient(135deg, #020617, #0f172a 60%, #020617);
+    }
+
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+      background:
+        radial-gradient(circle at center, rgba(34, 197, 94, .33), rgba(56, 189, 248, .12) 38%, transparent 72%),
+        rgba(56, 189, 248, .08);
+      opacity: 0;
+      transition: opacity .10s ease-out;
+    }
+
+    body.tempo-flash::before { opacity: .85; }
+
+    body::after {
+      content: "";
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+      background-image:
+        linear-gradient(rgba(255,255,255,.030) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255,255,255,.024) 1px, transparent 1px);
+      background-size: 42px 42px;
+    }
+
+    .topbar {
+      position: relative;
+      z-index: 5;
+      width: 100vw;
+      height: var(--topbar-h);
+      padding: 10px clamp(12px, 1.4vw, 24px);
+      display: grid;
+      grid-template-columns: 1fr auto;
+      align-items: center;
+      gap: 14px;
+      background: linear-gradient(180deg, rgba(2, 6, 23, .92), rgba(2, 6, 23, .68));
+      border-bottom: 1px solid rgba(148, 163, 184, .18);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      min-width: 0;
+    }
+
+    .brand-title {
+      min-width: 0;
+      display: grid;
+      gap: 2px;
+    }
+
+    .brand h1 {
+      margin: 0;
+      font-size: clamp(22px, 2.2vw, 38px);
+      letter-spacing: -.055em;
+      line-height: .95;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .brand small {
+      color: var(--muted);
+      font-weight: 850;
+      font-size: 12px;
+      letter-spacing: .06em;
+      text-transform: uppercase;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .bpm-pill {
+      min-width: 120px;
+      height: 54px;
+      border-radius: 999px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      background: rgba(15, 23, 42, .82);
+      border: 1px solid rgba(245, 158, 11, .35);
+      box-shadow: 0 0 0 1px rgba(245, 158, 11, .05) inset;
+    }
+
+    .bpm-pill span { color: #fde68a; font-size: 12px; font-weight: 950; letter-spacing: .08em; }
+    .bpm-pill strong { font-size: 30px; line-height: 1; }
+
+    .controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    button, select {
+      border: 1px solid rgba(148, 163, 184, .20);
+      color: var(--text);
+      background: rgba(15, 23, 42, .86);
+      border-radius: 999px;
+      height: 46px;
+      padding: 0 16px;
+      font: inherit;
+      font-size: 14px;
+      font-weight: 950;
+      outline: none;
+    }
+
+    button { cursor: pointer; }
+    button:hover, select:hover { border-color: rgba(148, 163, 184, .42); }
+    button.primary { background: linear-gradient(135deg, #16a34a, #22c55e); color: #04130a; border-color: transparent; }
+    button.warning { border-color: rgba(245, 158, 11, .32); color: #fde68a; }
+    button.tuner-active { background: linear-gradient(135deg, #ef4444, #f97316); color: #fff7ed; border-color: transparent; }
+
+    select {
+      max-width: 210px;
+      min-width: 160px;
+      appearance: none;
+      text-overflow: ellipsis;
+    }
+
+    .status {
+      height: 46px;
+      min-width: 112px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      padding: 0 14px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, .86);
+      border: 1px solid rgba(148, 163, 184, .20);
+      color: var(--muted);
+      font-size: 13px;
+      font-weight: 950;
+      white-space: nowrap;
+    }
+
+    .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 999px;
+      background: #64748b;
+      box-shadow: 0 0 0 5px rgba(100, 116, 139, .10);
+    }
+    .dot.on { background: var(--green); box-shadow: 0 0 0 5px rgba(34, 197, 94, .12); }
+    .dot.warn { background: var(--amber); box-shadow: 0 0 0 5px rgba(245, 158, 11, .12); }
+
+    .stage {
+      position: relative;
+      z-index: 1;
+      width: 100vw;
+      height: calc(100vh - var(--topbar-h));
+      padding: clamp(10px, 1.35vw, 22px);
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      grid-template-rows: repeat(2, minmax(0, 1fr));
+      gap: clamp(10px, 1.1vw, 20px);
+    }
+
+    .foot {
+      min-width: 0;
+      min-height: 0;
+      position: relative;
+      border-radius: var(--radius);
+      border: 1px solid var(--border);
+      background:
+        linear-gradient(145deg, rgba(31, 41, 55, .74), rgba(15, 23, 42, .83) 45%, rgba(2, 6, 23, .65)),
+        var(--panel);
+      box-shadow:
+        0 18px 50px rgba(0, 0, 0, .32),
+        inset 0 1px 0 rgba(255,255,255,.035);
+      overflow: hidden;
+      transition: transform .12s ease, border-color .12s ease, background .12s ease;
+    }
+
+    .foot::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity .12s ease;
+      background: radial-gradient(circle at 50% 35%, rgba(34,197,94,.28), transparent 58%);
+    }
+    .foot.primary-on { border-color: rgba(34, 197, 94, .62); }
+    .foot.secondary-on { border-color: rgba(56, 189, 248, .62); }
+    .foot.both-on { border-color: rgba(245, 158, 11, .70); }
+    .foot.hold-on { border-color: rgba(244, 114, 182, .70); }
+    .foot.primary-on::before, .foot.secondary-on::before, .foot.both-on::before, .foot.hold-on::before { opacity: 1; }
+    .foot.tap-pulse { border-color: rgba(245, 158, 11, .88); }
+
+    .foot-inner {
+      position: relative;
+      z-index: 2;
+      height: 100%;
+      padding: clamp(18px, 2vw, 32px);
+      display: grid;
+      grid-template-rows: auto 1fr auto;
+      gap: 14px;
+    }
+
+    .foot-top {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: start;
+      gap: 12px;
+    }
+
+    .foot-name h2 {
+      margin: 0;
+      font-size: clamp(34px, 3.6vw, 72px);
+      line-height: .90;
+      letter-spacing: -.065em;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+
+    .foot-name p {
+      margin: 10px 0 0;
+      color: var(--muted);
+      font-size: clamp(13px, 1.05vw, 18px);
+      font-weight: 950;
+      text-transform: uppercase;
+      letter-spacing: .045em;
+    }
+
+    .number {
+      width: clamp(70px, 6vw, 102px);
+      height: clamp(70px, 6vw, 102px);
+      border-radius: 24px;
+      display: grid;
+      place-items: center;
+      color: white;
+      font-size: clamp(42px, 4vw, 74px);
+      font-weight: 1000;
+      line-height: 1;
+      background: rgba(2, 6, 23, .78);
+      border: 1px solid rgba(148, 163, 184, .16);
+      box-shadow: 0 16px 28px rgba(0,0,0,.25);
+    }
+
+    .state-row {
+      display: grid;
+      align-self: end;
+      gap: 12px;
+    }
+
+    .slot, .tap-readout {
+      min-height: clamp(52px, 6.5vh, 78px);
+      border-radius: 22px;
+      background: rgba(2, 6, 23, .50);
+      border: 1px solid rgba(148, 163, 184, .14);
+      padding: 0 clamp(16px, 1.4vw, 26px);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,.025);
+    }
+
+    .slot span, .tap-readout span {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      color: #cbd5e1;
+      font-size: clamp(18px, 1.65vw, 31px);
+      font-weight: 1000;
+      letter-spacing: -.035em;
+    }
+
+    .slot small {
+      white-space: nowrap;
+      color: var(--text);
+      font-size: clamp(13px, 1.05vw, 18px);
+      font-weight: 1000;
+    }
+
+    .slot.on-primary { background: rgba(34, 197, 94, .22); border-color: rgba(34, 197, 94, .58); }
+    .slot.on-secondary { background: rgba(56, 189, 248, .20); border-color: rgba(56, 189, 248, .60); }
+    .slot.on-hold { background: rgba(244, 114, 182, .18); border-color: rgba(244, 114, 182, .54); }
+
+    .tap-readout { border-color: rgba(245, 158, 11, .36); background: rgba(245, 158, 11, .10); }
+    .tap-readout span { color: #fde68a; font-size: clamp(17px, 1.5vw, 28px); letter-spacing: .02em; }
+    .tap-readout strong { font-size: clamp(42px, 5vw, 92px); line-height: .85; }
+
+    .tuner-overlay {
+      position: fixed;
+      inset: var(--topbar-h) 0 0;
+      z-index: 8;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: clamp(18px, 3vw, 48px);
+      background:
+        linear-gradient(180deg, rgba(2, 6, 23, .82), rgba(2, 6, 23, .96)),
+        radial-gradient(circle at 50% 8%, rgba(239, 68, 68, .26), transparent 42%);
+    }
+
+    body.tuner-active .tuner-overlay { display: flex; }
+    body.tuner-active .stage { opacity: .38; }
+
+    .tuner-panel {
+      width: min(1180px, 100%);
+      display: grid;
+      gap: clamp(18px, 2.4vw, 32px);
+      text-align: center;
+    }
+
+    .tuner-mode-pill {
+      justify-self: center;
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      height: 42px;
+      padding: 0 18px;
+      border-radius: 999px;
+      border: 1px solid rgba(248, 113, 113, .46);
+      background: rgba(127, 29, 29, .32);
+      color: #fecaca;
+      font-size: 13px;
+      font-weight: 1000;
+      letter-spacing: .09em;
+      text-transform: uppercase;
+    }
+
+    .tuner-note {
+      margin: 0;
+      font-size: clamp(112px, 21vw, 290px);
+      line-height: .74;
+      letter-spacing: -.08em;
+      text-shadow: 0 0 52px rgba(248, 113, 113, .18);
+    }
+
+    .tuner-frequency {
+      min-height: 32px;
+      color: #cbd5e1;
+      font-size: clamp(18px, 2vw, 32px);
+      font-weight: 900;
+    }
+
+    .tuner-meter {
+      position: relative;
+      width: min(880px, 92vw);
+      height: clamp(88px, 12vh, 132px);
+      margin: 0 auto;
+      border-radius: 999px;
+      border: 1px solid rgba(148, 163, 184, .24);
+      background:
+        linear-gradient(90deg, rgba(56, 189, 248, .14), rgba(34, 197, 94, .26) 48%, rgba(34, 197, 94, .30) 52%, rgba(245, 158, 11, .18)),
+        rgba(2, 6, 23, .72);
+      box-shadow: inset 0 1px 0 rgba(255,255,255,.05), 0 26px 70px rgba(0,0,0,.36);
+      overflow: hidden;
+    }
+
+    .tuner-center {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 50%;
+      width: 4px;
+      transform: translateX(-50%);
+      background: #bbf7d0;
+      box-shadow: 0 0 26px rgba(34, 197, 94, .70);
+    }
+
+    .tuner-needle {
+      position: absolute;
+      top: 9px;
+      bottom: 9px;
+      left: 50%;
+      width: 10px;
+      border-radius: 999px;
+      transform: translateX(-50%);
+      background: #f8fafc;
+      box-shadow: 0 0 32px rgba(248, 250, 252, .55);
+      transition: left .075s linear, background .12s ease;
+    }
+
+    .tuner-needle.in-tune {
+      background: #22c55e;
+      box-shadow: 0 0 34px rgba(34, 197, 94, .76);
+    }
+
+    .tuner-scale {
+      width: min(860px, 90vw);
+      margin: -12px auto 0;
+      display: flex;
+      justify-content: space-between;
+      color: #94a3b8;
+      font-size: clamp(12px, 1.1vw, 15px);
+      font-weight: 1000;
+      text-transform: uppercase;
+      letter-spacing: .10em;
+    }
+
+    .tuner-cents {
+      min-height: 44px;
+      color: #f8fafc;
+      font-size: clamp(30px, 4vw, 62px);
+      font-weight: 1000;
+      letter-spacing: -.04em;
+    }
+
+    .tuner-status-line {
+      color: #94a3b8;
+      font-size: clamp(14px, 1.35vw, 18px);
+      font-weight: 850;
+    }
+
+    .tuner-panel {
+      width: min(940px, calc(100vw - 56px));
+      min-height: min(560px, calc(100vh - 96px));
+      padding: 0;
+      gap: 0;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, .1);
+      background: #1f1f20;
+      box-shadow: 0 28px 80px rgba(0, 0, 0, .62);
+      overflow: hidden;
+      text-align: left;
+    }
+
+    .tuner-header,
+    .tuner-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 18px;
+      padding: 20px 24px;
+      border-bottom: 1px solid rgba(255, 255, 255, .08);
+      background: #181819;
+    }
+
+    .tuner-footer {
+      border-top: 1px solid rgba(255, 255, 255, .08);
+      border-bottom: 0;
+      background: #171718;
+    }
+
+    .tuner-title {
+      margin-bottom: 8px;
+      color: #f4f4f5;
+      font-size: 1.25rem;
+      font-weight: 850;
+      letter-spacing: 0;
+    }
+
+    .tuner-mode-pill {
+      justify-self: start;
+      width: fit-content;
+      height: 34px;
+      margin: 0;
+      border-radius: 6px;
+      border: 1px solid rgba(74, 222, 128, .38);
+      background: rgba(74, 222, 128, .1);
+      color: #8fffb2;
+      font-size: .74rem;
+      letter-spacing: 0;
+      text-transform: uppercase;
+    }
+
+    .tuner-controls {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      color: #d6d6d7;
+      font-size: .9rem;
+      font-weight: 800;
+    }
+
+    .tuner-select-label,
+    .tuner-reference-label {
+      color: #a7a7aa;
+    }
+
+    .tuner-select,
+    .tuner-reference {
+      height: 34px;
+      border: 1px solid rgba(255, 255, 255, .12);
+      border-radius: 5px;
+      background: #2a2a2c;
+      color: #f2f2f3;
+      font: inherit;
+    }
+
+    .tuner-select {
+      min-width: 116px;
+      padding: 0 28px 0 10px;
+      cursor: pointer;
+    }
+
+    .tuner-reference {
+      display: inline-flex;
+      align-items: center;
+      padding: 0 12px;
+    }
+
+    .tuner-readout {
+      display: grid;
+      grid-template-rows: auto auto 1fr auto auto;
+      min-height: 416px;
+      padding: 34px 42px 28px;
+      background:
+        linear-gradient(180deg, rgba(255, 255, 255, .035), transparent 28%),
+        #242425;
+    }
+
+    .tuner-cents-top {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      color: #8c8c91;
+      font-size: .95rem;
+      font-weight: 850;
+    }
+
+    .tuner-cents-top span:last-child {
+      text-align: right;
+    }
+
+    .tuner-arrows {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      align-items: center;
+      width: min(360px, 60vw);
+      margin: 12px auto 8px;
+      color: rgba(79, 255, 126, .95);
+      font-size: 4.5rem;
+      line-height: 1;
+      pointer-events: none;
+    }
+
+    .tuner-arrows span:first-child {
+      text-align: left;
+    }
+
+    .tuner-arrows span:last-child {
+      text-align: right;
+    }
+
+    .tuner-visual-stage {
+      position: relative;
+      display: grid;
+      align-items: center;
+      min-height: 154px;
+    }
+
+    .tuner-view {
+      display: none;
+      width: 100%;
+    }
+
+    body[data-tuner-type="fine"] .tuner-view-fine,
+    body[data-tuner-type="coarse"] .tuner-view-coarse,
+    body[data-tuner-type="strobe"] .tuner-view-strobe {
+      display: block;
+    }
+
+    .tuner-meter {
+      width: 100%;
+      height: 120px;
+      margin: 0;
+      border: 0;
+      border-radius: 0;
+      background: transparent;
+      box-shadow: none;
+      overflow: visible;
+    }
+
+    .tuner-meter::before {
+      content: "";
+      position: absolute;
+      top: 50%;
+      left: 0;
+      right: 0;
+      height: 3px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, .88);
+      transform: translateY(-50%);
+    }
+
+    .tuner-center {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 104px;
+      height: 104px;
+      border-radius: 999px;
+      border: 4px solid #f2f2f3;
+      background: #181819;
+      box-shadow: 0 0 0 2px rgba(255, 255, 255, .18);
+      transform: translate(-50%, -50%);
+    }
+
+    .tuner-center::after {
+      content: "";
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 64px;
+      height: 64px;
+      border-radius: 999px;
+      background: #37f064;
+      box-shadow: 0 0 28px rgba(55, 240, 100, .5);
+      transform: translate(-50%, -50%);
+    }
+
+    .tuner-needle {
+      top: 50%;
+      bottom: auto;
+      width: 3px;
+      height: 118px;
+      border-radius: 999px;
+      background: #fff;
+      opacity: .5;
+      transform: translate(-50%, -50%);
+    }
+
+    .tuner-note-row {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: end;
+      gap: 28px;
+      margin-top: 18px;
+      color: #8f8f94;
+    }
+
+    .tuner-note-side {
+      font-size: clamp(2.1rem, 5vw, 3.5rem);
+      font-weight: 500;
+      line-height: 1;
+    }
+
+    .tuner-note-side:last-child {
+      text-align: right;
+    }
+
+    .tuner-note {
+      margin: 0;
+      color: #f4f4f5;
+      font-size: clamp(4.8rem, 11vw, 8rem);
+      font-weight: 500;
+      line-height: .88;
+      letter-spacing: 0;
+      text-align: center;
+      text-shadow: 0 0 30px rgba(255, 255, 255, .12);
+    }
+
+    .tuner-frequency {
+      min-height: 28px;
+      margin-top: 14px;
+      color: #a8a8ad;
+      text-align: center;
+      font-size: 1rem;
+      font-weight: 700;
+    }
+
+    .tuner-cents {
+      min-width: 100px;
+      min-height: 0;
+      color: #f3f3f4;
+      font-size: 1.1rem;
+      font-weight: 850;
+      letter-spacing: 0;
+      text-align: left;
+    }
+
+    .tuner-status-line {
+      flex: 1;
+      color: #9f9fa5;
+      text-align: right;
+    }
+
+    .tuner-coarse-bars {
+      display: grid;
+      grid-template-columns: repeat(10, 1fr);
+      gap: 8px;
+      width: min(760px, 100%);
+      height: 132px;
+      margin: 0 auto;
+      align-items: end;
+    }
+
+    .tuner-coarse-bars span {
+      height: 100%;
+      background: #424244;
+      opacity: .72;
+      transition: background 160ms ease, opacity 160ms ease, transform 160ms ease;
+    }
+
+    .tuner-coarse-bars span.center {
+      background: #77777a;
+    }
+
+    .tuner-coarse-bars span.active {
+      background: #e4e4e6;
+      opacity: 1;
+      transform: translateY(-6px);
+    }
+
+    .tuner-coarse-bars span.in-tune {
+      background: #37f064;
+      box-shadow: 0 0 24px rgba(55, 240, 100, .42);
+    }
+
+    .tuner-strobe-strip {
+      width: min(760px, 100%);
+      height: 132px;
+      margin: 0 auto;
+      border: 1px solid rgba(255, 255, 255, .08);
+      background:
+        repeating-linear-gradient(
+          90deg,
+          #323234 0 34px,
+          #4a4a4d 34px 68px,
+          #2f2f31 68px 102px
+        );
+      background-size: 204px 100%;
+      animation: strobeSlide 2.4s linear infinite;
+      opacity: .96;
+    }
+
+    .tuner-strobe-strip.in-tune {
+      background:
+        linear-gradient(90deg, rgba(55, 240, 100, .12), rgba(55, 240, 100, .28), rgba(55, 240, 100, .12)),
+        repeating-linear-gradient(90deg, #373739 0 42px, #515154 42px 84px);
+      box-shadow: inset 0 0 0 2px rgba(55, 240, 100, .28), 0 0 24px rgba(55, 240, 100, .2);
+    }
+
+    @keyframes strobeSlide {
+      from { background-position: 0 0; }
+      to { background-position: 204px 0; }
+    }
+
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: 18px;
+      transform: translateX(-50%) translateY(20px);
+      z-index: 10;
+      max-width: min(760px, calc(100vw - 28px));
+      padding: 12px 16px;
+      border-radius: 16px;
+      background: rgba(2, 6, 23, .92);
+      border: 1px solid rgba(148, 163, 184, .22);
+      color: #dbeafe;
+      font-weight: 850;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity .14s ease, transform .14s ease;
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    @media (max-width: 1180px) {
+      :root { --topbar-h: 116px; }
+      .topbar { grid-template-columns: 1fr; align-items: stretch; }
+      .controls { overflow-x: auto; padding-bottom: 2px; }
+      .stage { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(4, minmax(0, 1fr)); }
+    }
+
+    @media (max-width: 640px) {
+      html, body { overflow: auto; }
+      :root { --topbar-h: auto; }
+      .topbar { position: sticky; top: 0; height: auto; }
+      .brand { flex-wrap: wrap; }
+      .controls { flex-wrap: wrap; }
+      select { max-width: 100%; width: 100%; }
+      .stage { height: auto; min-height: 100vh; grid-template-columns: 1fr; grid-template-rows: none; }
+      .foot { min-height: 275px; }
+      .tuner-overlay { inset: 0; padding-top: 150px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="bpm-pill" title="Pulso visual do Tap Tempo"><span>BPM</span><strong id="topBpm">120</strong></div>
+      <div class="brand-title">
+        <h1>StomperAYRES Foot Display</h1>
+        <small id="subStatus">Auto: procurando StomperAYRES</small>
+      </div>
+    </div>
+
+    <div class="controls">
+      <button class="primary" id="connectBtn">Conectar MIDI</button>
+      <select id="inputSelect" title="Entrada MIDI"><option value="">Sem entrada</option></select>
+      <select id="audioInputSelect" title="Entrada de audio"><option value="">Audio automatico</option></select>
+      <span class="status" title="Status MIDI"><span class="dot" id="midiDot"></span><span id="midiStatus">desconectado</span></span>
+      <span class="status" title="Status Ableton Bridge"><span class="dot" id="abletonDot"></span><span id="abletonStatus">Ableton off</span></span>
+      <button id="tunerBtn" title="Afinador e mute via CC66 CH1">Tuner</button>
+      <button id="fullscreenBtn">Tela cheia</button>
+      <button class="warning" id="resetBtn">Reset</button>
+    </div>
+  </header>
+
+  <main class="stage" id="stage"></main>
+  <section class="tuner-overlay" id="tunerOverlay" aria-live="polite">
+    <div class="tuner-panel" id="tunerPanel" data-tuner-type="fine">
+      <div class="tuner-header">
+        <div>
+          <div class="tuner-title">Tuner</div>
+          <div class="tuner-mode-pill" id="tunerMuteStatus">Mute Ableton: CC66 CH1 OFF</div>
+        </div>
+        <div class="tuner-controls">
+          <span class="tuner-reference-label">Reference</span>
+          <span class="tuner-reference">440 Hz</span>
+          <label class="tuner-select-label" for="tunerTypeSelect">Type</label>
+          <select class="tuner-select" id="tunerTypeSelect" title="Tipo de afinador">
+            <option value="fine">Fine</option>
+            <option value="coarse">Coarse</option>
+            <option value="strobe">Strobe</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="tuner-readout">
+        <div class="tuner-cents-top"><span>-50</span><span>0.0</span><span>+50</span></div>
+        <div class="tuner-arrows"><span>&rsaquo;</span><span>&lsaquo;</span></div>
+        <div class="tuner-visual-stage">
+          <div class="tuner-view tuner-view-fine" id="tunerFine">
+            <div class="tuner-meter" aria-label="Medidor fine de afinacao">
+              <div class="tuner-center"></div>
+              <div class="tuner-needle" id="tunerNeedle"></div>
+            </div>
+          </div>
+          <div class="tuner-view tuner-view-coarse" id="tunerCoarse">
+            <div class="tuner-coarse-bars" id="tunerCoarseBars" aria-label="Medidor coarse de afinacao">
+              <span></span><span></span><span></span><span></span><span></span>
+              <span></span><span></span><span></span><span></span><span></span>
+            </div>
+          </div>
+          <div class="tuner-view tuner-view-strobe" id="tunerStrobe">
+            <div class="tuner-strobe-strip" id="tunerStrobeStrip" aria-label="Medidor strobe de afinacao"></div>
+          </div>
+        </div>
+        <div class="tuner-note-row">
+          <span class="tuner-note-side" id="tunerPrevNote">--</span>
+          <h2 class="tuner-note" id="tunerNote">--</h2>
+          <span class="tuner-note-side" id="tunerNextNote">--</span>
+        </div>
+        <div class="tuner-frequency" id="tunerFrequency">Aguardando entrada de audio</div>
+      </div>
+
+      <div class="tuner-footer">
+        <div class="tuner-cents" id="tunerCents">0 cents</div>
+        <div class="tuner-status-line" id="tunerStatus">Use interface de audio. Nao conecto o audio na saida do navegador.</div>
+      </div>
+    </div>
+  </section>
+  <div class="toast" id="toast"></div>
+
+  <script src="tuner-core.js"></script>
+  <script>
+    const STORAGE_KEY = "stomperAYRESFootDisplay.tuner.v1";
+    const MIDI_PREF_KEY = "stomperAYRESFootDisplay.lastMidiInput.v1";
+    const AUDIO_PREF_KEY = "stomperAYRESFootDisplay.lastAudioInput.v1";
+    const TUNER_TYPE_KEY = "stomperAYRESFootDisplay.tunerType.v1";
+    const TUNER_TYPES = ["fine", "coarse", "strobe"];
+    const TUNER_NOTE_NAMES = ["C", "C#/Db", "D", "D#/Eb", "E", "F", "F#/Gb", "G", "G#/Ab", "A", "A#/Bb", "B"];
+    const TUNER_HOLD_MS = 1200;
+    const TUNER_MIN_FREQUENCY = 25;
+    const TUNER_MAX_FREQUENCY = 1400;
+    const TUNER_RMS_THRESHOLD = 0.006;
+    const TUNER_CLARITY_THRESHOLD = 0.42;
+    const TUNER_FRAME_INTERVAL_MS = 50;
+
+    const config = {
+      title: "StomperAYRES Foot Display",
+      preferredInputName: "StomperAYRES",
+      activeThreshold: 64,
+      defaultBpm: 120,
+      screenPulse: false,
+      cardPulse: true,
+      screenPulseMs: 130,
+      autoConnectOnLoad: true,
+      displayOrder: [5, 6, 7, 8, 1, 2, 3, 4],
+      tap: { label: "Tap Tempo", foot: 4, cc: 49, channel: 2 },
+      tuner: { label: "Tuner / Mute", foot: 8, cc: 66, channel: 1 },
+      effects: [
+        { id: "amp_drive", foot: 1, name: "Amp / Drive", primary: { label: "Clean base", cc: 46, channel: 1 }, secondary: { label: "OD1", cc: 56, channel: 1 }, hold: { label: "Amp Hold", cc: 60, channel: 1 }, showHold: false },
+        { id: "gain_boost", foot: 2, name: "Amp Mode", primary: { label: "Rhythm amp", cc: 47, channel: 1 }, secondary: { label: "Lead amp", cc: 57, channel: 1 }, hold: { label: "Solo Hold", cc: 61, channel: 1 }, showHold: false },
+        { id: "trem_chorus", foot: 3, name: "Trem / Chorus", primary: { label: "Tremolo", cc: 48, channel: 1 }, secondary: { label: "Chorus / FX", cc: 55, channel: 1 }, hold: { label: "FX Hold", cc: 62, channel: 1 } },
+        { id: "tap_tempo", foot: 4, name: "Tap Tempo", primary: { label: "Tap", cc: 49, channel: 2, momentary: true }, secondary: null, tapOnly: true },
+        { id: "delay", foot: 5, name: "Delay", primary: { label: "Delay", cc: 50, channel: 1 }, secondary: { label: "Delay 2 / Throw", cc: 58, channel: 1 }, hold: { label: "Feedback Hold", cc: 63, channel: 1 } },
+        { id: "reverb", foot: 6, name: "Reverb", primary: { label: "Reverb", cc: 51, channel: 1 }, secondary: { label: "Freeze / Shimmer", cc: 54, channel: 1 }, hold: { label: "Freeze Hold", cc: 64, channel: 1 } },
+        { id: "pog", foot: 7, name: "POG", primary: { label: "Octave / POG", cc: 52, channel: 1 }, secondary: { label: "POG Alt", cc: 59, channel: 1 }, hold: { label: "POG Hold", cc: 65, channel: 1 } },
+        { id: "global", foot: 8, name: "Global", primary: { label: "Tuner / Mute", cc: 66, channel: 1 }, secondary: { label: "Preset Mode", cc: 53, channel: 1 }, hold: { label: "Panic / Clean", cc: null, channel: null } }
+      ]
+    };
+
+    let midiAccess = null;
+    let selectedInputId = "";
+    let states = {};
+    let tapTimes = [];
+    let currentBpm = clampBpm(config.defaultBpm || 120);
+    let tempoTimer = null;
+    let abletonIsPlaying = false;
+    let lastTempoForPulse = currentBpm;
+    let lastMidiMessage = "";
+    let selectedAudioInputId = "";
+    let tuner = {
+      enabled: false,
+      type: "fine",
+      audioContext: null,
+      source: null,
+      analyser: null,
+      stream: null,
+      buffer: null,
+      raf: null,
+      lastStableState: null,
+      lastStableAt: 0,
+      lastFrameAt: 0
+    };
+
+    const els = {
+      stage: document.getElementById("stage"),
+      topBpm: document.getElementById("topBpm"),
+      subStatus: document.getElementById("subStatus"),
+      connectBtn: document.getElementById("connectBtn"),
+      fullscreenBtn: document.getElementById("fullscreenBtn"),
+      resetBtn: document.getElementById("resetBtn"),
+      inputSelect: document.getElementById("inputSelect"),
+      audioInputSelect: document.getElementById("audioInputSelect"),
+      midiDot: document.getElementById("midiDot"),
+      midiStatus: document.getElementById("midiStatus"),
+      abletonDot: document.getElementById("abletonDot"),
+      abletonStatus: document.getElementById("abletonStatus"),
+      tunerBtn: document.getElementById("tunerBtn"),
+      tunerOverlay: document.getElementById("tunerOverlay"),
+      tunerPanel: document.getElementById("tunerPanel"),
+      tunerTypeSelect: document.getElementById("tunerTypeSelect"),
+      tunerPrevNote: document.getElementById("tunerPrevNote"),
+      tunerNote: document.getElementById("tunerNote"),
+      tunerNextNote: document.getElementById("tunerNextNote"),
+      tunerFrequency: document.getElementById("tunerFrequency"),
+      tunerNeedle: document.getElementById("tunerNeedle"),
+      tunerCoarseBars: document.getElementById("tunerCoarseBars"),
+      tunerStrobeStrip: document.getElementById("tunerStrobeStrip"),
+      tunerCents: document.getElementById("tunerCents"),
+      tunerStatus: document.getElementById("tunerStatus"),
+      tunerMuteStatus: document.getElementById("tunerMuteStatus"),
+      toast: document.getElementById("toast")
+    };
+
+    function getSavedMidiPreference() {
+      try { return JSON.parse(localStorage.getItem(MIDI_PREF_KEY) || "null"); }
+      catch (_) { return null; }
+    }
+
+    function saveMidiPreference(input) {
+      if (!input) return;
+      const pref = { id: input.id, name: input.name || "", manufacturer: input.manufacturer || "", savedAt: new Date().toISOString() };
+      localStorage.setItem(MIDI_PREF_KEY, JSON.stringify(pref));
+    }
+
+    function getSavedAudioPreference() {
+      try { return JSON.parse(localStorage.getItem(AUDIO_PREF_KEY) || "null"); }
+      catch (_) { return null; }
+    }
+
+    function saveAudioPreference(deviceId) {
+      if (!deviceId) return;
+      localStorage.setItem(AUDIO_PREF_KEY, JSON.stringify({ id: deviceId, savedAt: new Date().toISOString() }));
+    }
+
+    function getSavedTunerType() {
+      const savedType = localStorage.getItem(TUNER_TYPE_KEY);
+      return TUNER_TYPES.includes(savedType) ? savedType : "fine";
+    }
+
+    function setTunerType(type) {
+      tuner.type = TUNER_TYPES.includes(type) ? type : "fine";
+      localStorage.setItem(TUNER_TYPE_KEY, tuner.type);
+      document.body.dataset.tunerType = tuner.type;
+      if (els.tunerPanel) els.tunerPanel.dataset.tunerType = tuner.type;
+      if (els.tunerTypeSelect) els.tunerTypeSelect.value = tuner.type;
+    }
+
+    function resetStates() {
+      states = {};
+      for (const effect of config.effects) states[effect.id] = { primary: false, secondary: false, hold: false, lastValue: 0 };
+    }
+
+    function esc(value) {
+      return String(value).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#039;");
+    }
+
+    function midiLabel(target) {
+      if (!target || target.cc === null || target.cc === undefined) return "interno";
+      return `CC${target.cc} CH${target.channel}`;
+    }
+
+    function render() {
+      const order = new Map(config.displayOrder.map((foot, index) => [foot, index]));
+      const sorted = [...config.effects].sort((a, b) => (order.get(a.foot) ?? a.foot) - (order.get(b.foot) ?? b.foot));
+      els.stage.innerHTML = sorted.map(effect => {
+        const state = states[effect.id] || { primary: false, secondary: false, hold: false };
+        const cls = state.primary && state.secondary ? "both-on" : state.hold ? "hold-on" : state.secondary ? "secondary-on" : state.primary ? "primary-on" : "";
+        const primary = effect.primary || {};
+        const secondary = effect.secondary;
+        const showHold = effect.hold && effect.showHold !== false;
+        const secondRow = secondary
+          ? `<div class="slot ${state.secondary ? "on-secondary" : ""}"><span>${esc(secondary.label || "Secundário")}</span><small>${esc(midiLabel(secondary))}</small></div>`
+          : `<div class="tap-readout"><span>BPM</span><strong id="cardBpm">${Math.round(currentBpm)}</strong></div>`;
+        const thirdRow = showHold
+          ? `<div class="slot ${state.hold ? "on-hold" : ""}"><span>${esc(effect.hold.label || "Segurar")}</span><small>${esc(midiLabel(effect.hold))}</small></div>`
+          : "";
+
+        return `
+          <article class="foot ${cls}" id="foot-${effect.foot}" data-effect-id="${esc(effect.id)}">
+            <div class="foot-inner">
+              <div class="foot-top">
+                <div class="foot-name"><h2>${esc(effect.name)}</h2><p>Foot ${effect.foot}</p></div>
+                <div class="number">${effect.foot}</div>
+              </div>
+              <div></div>
+              <div class="state-row">
+                <div class="slot ${state.primary ? "on-primary" : ""}"><span>${esc(primary.label || "Primário")}</span><small>${esc(midiLabel(primary))}</small></div>
+                ${secondRow}
+                ${thirdRow}
+              </div>
+            </div>
+          </article>`;
+      }).join("");
+      updateBpmUI();
+    }
+
+    function updateBpmUI() {
+      const bpm = Math.round(currentBpm);
+      els.topBpm.textContent = bpm;
+      const cardBpm = document.getElementById("cardBpm");
+      if (cardBpm) cardBpm.textContent = bpm;
+    }
+
+    function channelFromStatus(statusByte) { return (statusByte & 0x0f) + 1; }
+    function isCC(statusByte) { return (statusByte & 0xf0) === 0xb0; }
+
+    function findMapped(cc, channel) {
+      for (const effect of config.effects) {
+        if (effect.primary && effect.primary.cc === cc && effect.primary.channel === channel) return { effect, slot: "primary" };
+        if (effect.secondary && effect.secondary.cc === cc && effect.secondary.channel === channel) return { effect, slot: "secondary" };
+        if (effect.hold && effect.hold.cc === cc && effect.hold.channel === channel) return { effect, slot: "hold" };
+      }
+      return null;
+    }
+
+    function clampBpm(value) {
+      const bpm = Number(value);
+      if (!Number.isFinite(bpm)) return 120;
+      return Math.max(30, Math.min(300, bpm));
+    }
+
+    function beatMs() { return 60000 / clampBpm(currentBpm); }
+
+    function pulseScreen() {
+      if (config.screenPulse !== false) {
+        document.body.classList.remove("tempo-flash");
+        document.body.classList.add("tempo-flash");
+        clearTimeout(pulseScreen.timer);
+        pulseScreen.timer = setTimeout(() => document.body.classList.remove("tempo-flash"), Number(config.screenPulseMs) || 130);
+      }
+      if (config.cardPulse === false) return;
+      const tapCard = document.getElementById("foot-4");
+      if (tapCard) {
+        tapCard.animate([
+          {
+            background: "rgba(245, 158, 11, .18)",
+            borderColor: "rgba(245, 158, 11, .95)",
+            boxShadow: "0 0 0 2px rgba(245, 158, 11, .55) inset"
+          },
+          {
+            background: "rgba(15, 23, 42, .82)",
+            borderColor: "rgba(148, 163, 184, .22)",
+            boxShadow: "0 18px 50px rgba(0, 0, 0, .32)"
+          }
+        ], { duration: 220, easing: "ease-out" });
+      }
+    }
+
+    function stopTempo() {
+      clearInterval(tempoTimer);
+      tempoTimer = null;
+      updateBpmUI();
+    }
+
+    function startTempo(alignNow = false) {
+      clearInterval(tempoTimer);
+      updateBpmUI();
+      if (alignNow) pulseScreen();
+      tempoTimer = setInterval(pulseScreen, beatMs());
+    }
+
+    function handleTap(value) {
+      if (value < config.activeThreshold) return;
+      const now = Date.now();
+      tapTimes.push(now);
+      tapTimes = tapTimes.slice(-5);
+      if (tapTimes.length >= 2) {
+        const intervals = [];
+        for (let i = 1; i < tapTimes.length; i++) {
+          const interval = tapTimes[i] - tapTimes[i - 1];
+          if (interval > 150 && interval < 3000) intervals.push(interval);
+        }
+        if (intervals.length) {
+          const avg = intervals.reduce((sum, item) => sum + item, 0) / intervals.length;
+          currentBpm = clampBpm(60000 / avg);
+        }
+      }
+      updateBpmUI();
+      pulseScreen();
+    }
+
+    function tunerAvailable() {
+      return Boolean(navigator.mediaDevices?.getUserMedia) && Boolean(window.StomperAyresTunerCore);
+    }
+
+    async function refreshAudioInputs() {
+      if (!navigator.mediaDevices?.enumerateDevices) return;
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      const inputs = devices.filter(device => device.kind === "audioinput");
+      const saved = getSavedAudioPreference();
+
+      els.audioInputSelect.innerHTML = '<option value="">Audio automatico</option>' + inputs.map((input, index) => {
+        const label = input.label || `Entrada de audio ${index + 1}`;
+        return `<option value="${esc(input.deviceId)}">${esc(label)}</option>`;
+      }).join("");
+
+      if (!selectedAudioInputId && saved?.id && inputs.some(input => input.deviceId === saved.id)) {
+        selectedAudioInputId = saved.id;
+      }
+
+      els.audioInputSelect.value = selectedAudioInputId || "";
+    }
+
+    function audioConstraints() {
+      const audio = {
+        echoCancellation: false,
+        noiseSuppression: false,
+        autoGainControl: false,
+        channelCount: 1
+      };
+
+      if (selectedAudioInputId) {
+        audio.deviceId = { exact: selectedAudioInputId };
+      }
+
+      return { audio };
+    }
+
+    function getTunerNeighborNotes(label) {
+      const noteRoot = String(label || "").replace(/\d/g, "");
+      const index = TUNER_NOTE_NAMES.findIndex(noteName => noteName === noteRoot || noteName.split("/").includes(noteRoot));
+      if (index < 0) return { prev: "--", next: "--" };
+      return {
+        prev: TUNER_NOTE_NAMES[(index + TUNER_NOTE_NAMES.length - 1) % TUNER_NOTE_NAMES.length],
+        next: TUNER_NOTE_NAMES[(index + 1) % TUNER_NOTE_NAMES.length]
+      };
+    }
+
+    function updateTunerNeighbors(label) {
+      const neighbors = getTunerNeighborNotes(label);
+      els.tunerPrevNote.textContent = neighbors.prev;
+      els.tunerNextNote.textContent = neighbors.next;
+    }
+
+    function tunerInTuneLimit() {
+      return window.StomperAyresTunerCore?.IN_TUNE_CENTS ?? 3;
+    }
+
+    function updateFineMeter(cents, absCents) {
+      const clamped = Math.max(-50, Math.min(50, cents));
+      els.tunerNeedle.style.left = `${50 + clamped}%`;
+      els.tunerNeedle.classList.toggle("in-tune", absCents <= tunerInTuneLimit());
+    }
+
+    function updateCoarseMeter(cents, absCents) {
+      if (!els.tunerCoarseBars) return;
+      const bars = Array.from(els.tunerCoarseBars.children);
+      const clamped = Math.max(-50, Math.min(50, cents));
+      const activeIndex = Math.round(((clamped + 50) / 100) * (bars.length - 1));
+      const hasSignal = Number.isFinite(absCents);
+      const inTune = hasSignal && absCents <= tunerInTuneLimit();
+
+      bars.forEach((bar, index) => {
+        const isCenter = index === 4 || index === 5;
+        const isActive = hasSignal && (inTune ? isCenter : index === activeIndex);
+        bar.classList.toggle("center", isCenter);
+        bar.classList.toggle("active", isActive);
+        bar.classList.toggle("in-tune", inTune && isCenter);
+      });
+    }
+
+    function updateStrobeMeter(cents, absCents) {
+      if (!els.tunerStrobeStrip) return;
+      const hasSignal = Number.isFinite(absCents);
+      const inTune = hasSignal && absCents <= tunerInTuneLimit();
+      const speed = Math.max(.35, 4.2 - (Math.min(Math.abs(cents), 50) / 13));
+
+      els.tunerStrobeStrip.classList.toggle("in-tune", inTune);
+      els.tunerStrobeStrip.style.animationDuration = hasSignal && !inTune ? `${speed}s` : "0s";
+      els.tunerStrobeStrip.style.animationDirection = cents < 0 ? "reverse" : "normal";
+    }
+
+    function resetTunerMeters() {
+      updateFineMeter(0, Number.POSITIVE_INFINITY);
+      updateCoarseMeter(0, Number.POSITIVE_INFINITY);
+      updateStrobeMeter(0, Number.POSITIVE_INFINITY);
+    }
+
+    function clearTunerHold() {
+      tuner.lastStableState = null;
+      tuner.lastStableAt = 0;
+    }
+
+    function getDisplayTunerState(state, now = performance.now()) {
+      if (state.active && state.note) {
+        tuner.lastStableState = state;
+        tuner.lastStableAt = now;
+        return state;
+      }
+
+      if (tuner.lastStableState && (now - tuner.lastStableAt) <= TUNER_HOLD_MS) {
+        return { ...tuner.lastStableState, active: true, held: true };
+      }
+
+      return state;
+    }
+
+    function updateTunerReadout(state) {
+      if (!state.active || !state.note) {
+        els.tunerPrevNote.textContent = "--";
+        els.tunerNote.textContent = "--";
+        els.tunerNextNote.textContent = "--";
+        els.tunerFrequency.textContent = "Toque uma corda por vez";
+        els.tunerCents.textContent = "sem sinal";
+        resetTunerMeters();
+        return;
+      }
+
+      const cents = Math.max(-50, Math.min(50, state.note.cents));
+      const absCents = Math.abs(state.note.cents);
+      const sign = state.note.cents > 0 ? "+" : "";
+      const status = state.held ? "segurando nota" : state.note.inTune ? "afinada" : state.note.direction === "sharp" ? "aguda" : "grave";
+      const confidence = state.confidence ?? state.clarity;
+      const clarity = state.held ? "ultimo sinal" : `confianca ${(confidence * 100).toFixed(0)}%`;
+
+      els.tunerNote.textContent = state.note.label;
+      updateTunerNeighbors(state.note.label);
+      els.tunerFrequency.textContent = `${state.frequency.toFixed(1)} Hz -> alvo ${state.note.targetFrequency.toFixed(1)} Hz`;
+      els.tunerCents.textContent = state.note.inTune ? "no centro" : `${sign}${state.note.cents} cents`;
+      els.tunerStatus.textContent = `${status} | ${clarity} | mute no Ableton por CC66 CH1`;
+      updateFineMeter(cents, absCents);
+      updateCoarseMeter(cents, absCents);
+      updateStrobeMeter(state.note.cents, absCents);
+    }
+
+    function readTunerFrame(now = performance.now()) {
+      if (!tuner.enabled || !tuner.analyser || !tuner.buffer || !tuner.audioContext) return;
+      if (now - tuner.lastFrameAt < TUNER_FRAME_INTERVAL_MS) {
+        tuner.raf = requestAnimationFrame(readTunerFrame);
+        return;
+      }
+      tuner.lastFrameAt = now;
+
+      tuner.analyser.getFloatTimeDomainData(tuner.buffer);
+      const rawState = window.StomperAyresTunerCore.getTunerState(tuner.buffer, tuner.audioContext.sampleRate, {
+        minFrequency: TUNER_MIN_FREQUENCY,
+        maxFrequency: TUNER_MAX_FREQUENCY,
+        rmsThreshold: TUNER_RMS_THRESHOLD,
+        clarityThreshold: TUNER_CLARITY_THRESHOLD
+      });
+      updateTunerReadout(getDisplayTunerState(rawState));
+      tuner.raf = requestAnimationFrame(readTunerFrame);
+    }
+
+    async function stopTunerAudio() {
+      if (tuner.raf) cancelAnimationFrame(tuner.raf);
+      tuner.raf = null;
+      clearTunerHold();
+
+      if (tuner.source) {
+        try { tuner.source.disconnect(); } catch (_) {}
+      }
+
+      if (tuner.stream) {
+        for (const track of tuner.stream.getTracks()) track.stop();
+      }
+
+      if (tuner.audioContext) {
+        try { await tuner.audioContext.close(); } catch (_) {}
+      }
+
+      tuner.audioContext = null;
+      tuner.source = null;
+      tuner.analyser = null;
+      tuner.stream = null;
+      tuner.buffer = null;
+      tuner.lastFrameAt = 0;
+    }
+
+    async function startTunerAudio() {
+      if (!tunerAvailable()) {
+        els.tunerStatus.textContent = "Afinador indisponivel neste navegador.";
+        toast("Use Chrome, Edge ou Electron com permissao de microfone/audio.");
+        return;
+      }
+
+      await stopTunerAudio();
+
+      try {
+        clearTunerHold();
+        tuner.stream = await navigator.mediaDevices.getUserMedia(audioConstraints());
+        tuner.audioContext = new (window.AudioContext || window.webkitAudioContext)();
+        tuner.source = tuner.audioContext.createMediaStreamSource(tuner.stream);
+        tuner.analyser = tuner.audioContext.createAnalyser();
+        tuner.analyser.fftSize = 16384;
+        tuner.analyser.smoothingTimeConstant = 0;
+        tuner.buffer = new Float32Array(tuner.analyser.fftSize);
+        tuner.source.connect(tuner.analyser);
+        await refreshAudioInputs();
+        readTunerFrame();
+      } catch (error) {
+        els.tunerStatus.textContent = "Permissao de audio negada ou entrada indisponivel.";
+        toast("Nao consegui abrir a entrada de audio para o afinador.");
+      }
+    }
+
+    async function setTunerMode(enabled, options = {}) {
+      tuner.enabled = Boolean(enabled);
+      document.body.classList.toggle("tuner-active", tuner.enabled);
+      els.tunerBtn.classList.toggle("tuner-active", tuner.enabled);
+      els.tunerBtn.textContent = tuner.enabled ? "Tuner ON" : "Tuner";
+      els.tunerMuteStatus.textContent = tuner.enabled ? "Mute Ableton: CC66 CH1 ON" : "Mute Ableton: CC66 CH1 OFF";
+      els.tunerMuteStatus.style.borderColor = tuner.enabled ? "rgba(248, 113, 113, .72)" : "rgba(148, 163, 184, .26)";
+
+      if (states.global) {
+        states.global.primary = tuner.enabled;
+        render();
+      }
+
+      if (tuner.enabled) {
+        if (options.source === "manual") {
+          toast("Tuner aberto. Para mutar o Ableton, mapeie CC66 CH1 no Utility/Rack de mute.");
+        }
+        await startTunerAudio();
+      } else {
+        await stopTunerAudio();
+        updateTunerReadout({ active: false });
+      }
+    }
+
+    function toggleTunerMode(options = {}) {
+      setTunerMode(!tuner.enabled, options);
+    }
+
+    function handleMIDIMessage(event) {
+      const [status, data1, data2] = event.data;
+      if (!isCC(status)) return;
+      const channel = channelFromStatus(status);
+      const cc = data1;
+      const value = data2 ?? 0;
+      const active = value >= config.activeThreshold;
+      lastMidiMessage = `CC${cc} CH${channel} ${value}`;
+      els.subStatus.textContent = `Último MIDI: ${lastMidiMessage}`;
+
+      if (config.tap && cc === config.tap.cc && channel === config.tap.channel) handleTap(value);
+      if (config.tuner && cc === config.tuner.cc && channel === config.tuner.channel) setTunerMode(active, { source: "midi" });
+
+      const match = findMapped(cc, channel);
+      if (!match) return;
+      if (!states[match.effect.id]) states[match.effect.id] = { primary: false, secondary: false, lastValue: 0 };
+      states[match.effect.id][match.slot] = active;
+      states[match.effect.id].lastValue = value;
+      render();
+    }
+
+    function setMIDIStatus(text, connected = false, warn = false) {
+      els.midiStatus.textContent = text;
+      els.midiDot.classList.toggle("on", connected);
+      els.midiDot.classList.toggle("warn", warn);
+    }
+
+    function setAbletonBridgeStatus(text, connected = false, warn = false) {
+      els.abletonStatus.textContent = text;
+      els.abletonDot.classList.toggle("on", connected);
+      els.abletonDot.classList.toggle("warn", warn);
+    }
+
+    function applyAbletonState(payload) {
+      if (!payload || payload.type !== "ableton_state") return;
+
+      const previousBpm = currentBpm;
+      const wasPlaying = abletonIsPlaying;
+      payload.tempo = Number(payload.tempo);
+      if (Number.isFinite(payload.tempo) && payload.tempo > 0) {
+        currentBpm = clampBpm(payload.tempo);
+      }
+
+      abletonIsPlaying = Boolean(payload.isPlaying);
+      const shouldRestartTempo = abletonIsPlaying && (!wasPlaying || Math.abs(currentBpm - lastTempoForPulse) >= 0.05 || Math.abs(currentBpm - previousBpm) >= 0.05);
+
+      if (payload.isPlaying) {
+        if (shouldRestartTempo) {
+          lastTempoForPulse = currentBpm;
+          startTempo(true);
+        } else {
+          updateBpmUI();
+        }
+      } else {
+        stopTempo();
+      }
+
+      const trackName = payload.selectedTrackName || "sem track";
+      const sceneName = payload.selectedSceneName ? ` / ${payload.selectedSceneName}` : "";
+      const transport = payload.isPlaying ? "PLAY" : "STOP";
+      setAbletonBridgeStatus(`${transport} ${Math.round(currentBpm)} BPM`, true);
+      els.subStatus.textContent = `Ableton: ${trackName}${sceneName}`;
+    }
+
+    async function connectMIDI(options = {}) {
+      const auto = Boolean(options.auto);
+      if (!("requestMIDIAccess" in navigator)) {
+        setMIDIStatus("sem Web MIDI", false, true);
+        els.subStatus.textContent = "Use Chrome ou Edge para acessar MIDI.";
+        if (!auto) toast("Use Chrome ou Edge para acessar MIDI pelo navegador.");
+        return;
+      }
+      try {
+        midiAccess = await navigator.requestMIDIAccess({ sysex: false });
+        midiAccess.onstatechange = refreshMIDIInputs;
+        refreshMIDIInputs({ auto });
+        if (!auto) toast("MIDI conectado.");
+      } catch (error) {
+        setMIDIStatus(auto ? "clique conectar" : "permissão negada", false, true);
+        els.subStatus.textContent = "Clique em Conectar MIDI para liberar acesso.";
+        if (!auto) toast("Permissão MIDI negada pelo navegador.");
+      }
+    }
+
+    function choosePreferredInput(inputs) {
+      const saved = getSavedMidiPreference();
+      if (saved?.id) {
+        const byId = inputs.find(input => input.id === saved.id);
+        if (byId) return byId;
+      }
+      if (saved?.name) {
+        const savedName = saved.name.toLowerCase();
+        const byName = inputs.find(input => (input.name || "").toLowerCase() === savedName || (input.name || "").toLowerCase().includes(savedName));
+        if (byName) return byName;
+      }
+      const preferred = (config.preferredInputName || "").toLowerCase();
+      if (preferred) {
+        const byPreferred = inputs.find(input => (input.name || "").toLowerCase().includes(preferred));
+        if (byPreferred) return byPreferred;
+      }
+      return inputs[0] || null;
+    }
+
+    function refreshMIDIInputs(options = {}) {
+      if (!midiAccess) return;
+      const inputs = Array.from(midiAccess.inputs.values());
+      els.inputSelect.innerHTML = inputs.length
+        ? inputs.map(input => `<option value="${esc(input.id)}">${esc(input.name || input.manufacturer || input.id)}</option>`).join("")
+        : '<option value="">Nenhuma entrada MIDI</option>';
+
+      const currentStillExists = selectedInputId && inputs.some(input => input.id === selectedInputId);
+      const preferredInput = currentStillExists ? inputs.find(input => input.id === selectedInputId) : choosePreferredInput(inputs);
+
+      if (preferredInput) {
+        selectedInputId = preferredInput.id;
+        els.inputSelect.value = selectedInputId;
+      } else {
+        selectedInputId = "";
+      }
+      attachInput(options);
+    }
+
+    function attachInput(options = {}) {
+      if (!midiAccess || !selectedInputId) {
+        setMIDIStatus("sem entrada", false, true);
+        els.subStatus.textContent = "Nenhuma entrada MIDI encontrada.";
+        return;
+      }
+      for (const input of midiAccess.inputs.values()) input.onmidimessage = null;
+      const input = midiAccess.inputs.get(selectedInputId);
+      if (input) {
+        input.onmidimessage = handleMIDIMessage;
+        saveMidiPreference(input);
+        setMIDIStatus(input.name || "conectado", true);
+        els.subStatus.textContent = `${options.auto ? "Auto conectado" : "Conectado"}: ${input.name || input.id}`;
+        if (options.auto) toast(`Auto conectado em ${input.name || "entrada MIDI"}.`);
+      }
+    }
+
+    function toast(message) {
+      els.toast.textContent = message;
+      els.toast.classList.add("show");
+      clearTimeout(toast.timer);
+      toast.timer = setTimeout(() => els.toast.classList.remove("show"), 2400);
+    }
+
+    function toggleFullscreen() {
+      if (!document.fullscreenElement) document.documentElement.requestFullscreen?.();
+      else document.exitFullscreen?.();
+    }
+
+    function boot() {
+      setTunerType(getSavedTunerType());
+      resetStates();
+      render();
+      setMIDIStatus("desconectado");
+      stopTempo();
+
+      els.connectBtn.addEventListener("click", () => connectMIDI({ auto: false }));
+      els.fullscreenBtn.addEventListener("click", toggleFullscreen);
+      els.resetBtn.addEventListener("click", () => { resetStates(); render(); toast("Visual resetado."); });
+      els.tunerBtn.addEventListener("click", () => toggleTunerMode({ source: "manual" }));
+      els.tunerTypeSelect.addEventListener("change", () => setTunerType(els.tunerTypeSelect.value));
+      els.inputSelect.addEventListener("change", () => {
+        selectedInputId = els.inputSelect.value;
+        attachInput({ auto: false });
+      });
+      els.audioInputSelect.addEventListener("change", async () => {
+        selectedAudioInputId = els.audioInputSelect.value;
+        saveAudioPreference(selectedAudioInputId);
+        if (tuner.enabled) await startTunerAudio();
+      });
+
+      const savedAudio = getSavedAudioPreference();
+      selectedAudioInputId = savedAudio?.id || "";
+      refreshAudioInputs().catch(() => {});
+      window.stomperBridge?.onAbletonState(applyAbletonState);
+
+      if (config.autoConnectOnLoad) {
+        setTimeout(() => connectMIDI({ auto: true }), 450);
+      }
+    }
+
+    boot();
+  </script>
+</body>
+</html>

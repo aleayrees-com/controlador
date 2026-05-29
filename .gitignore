@@ -1,0 +1,22 @@
+# Build outputs and dependency folders
+StomperAYRES_JUCE/build/
+node_modules/
+.DS_Store
+
+# Local inspection/debug scratch
+.playwright-mcp/
+video_inspect/
+*.obj
+*.pdb
+*.ilk
+*.tmp
+*.log
+
+# Generated analysis images at workspace root
+/*.png
+/video-frames.json
+
+# Distribution outputs. Keep the shipped native binary tracked on purpose.
+dist/*
+!dist/
+!dist/StomperAYRES-Foot-Display-Native.exe

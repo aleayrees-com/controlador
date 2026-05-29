@@ -1,0 +1,844 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OpenMIDIStomper Editor Simplificado Corrigido</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #111827;
+      --panel-2: #1f2937;
+      --text: #e5e7eb;
+      --muted: #9ca3af;
+      --border: #374151;
+      --accent: #22c55e;
+      --accent-2: #38bdf8;
+      --danger: #ef4444;
+      --warning: #f59e0b;
+      --input: #0b1220;
+      --shadow: 0 18px 50px rgba(0, 0, 0, .35);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: radial-gradient(circle at top left, #1e293b 0, var(--bg) 42%);
+      color: var(--text);
+      min-height: 100vh;
+    }
+
+    .app {
+      width: min(1280px, calc(100% - 32px));
+      margin: 0 auto;
+      padding: 28px 0 40px;
+    }
+
+    header {
+      display: grid;
+      gap: 8px;
+      margin-bottom: 18px;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: clamp(26px, 4vw, 42px);
+      line-height: 1.05;
+      letter-spacing: -0.04em;
+    }
+
+    .subtitle {
+      max-width: 900px;
+      color: var(--muted);
+      line-height: 1.5;
+      margin: 0;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: 360px 1fr;
+      gap: 18px;
+      align-items: start;
+    }
+
+    .card {
+      background: linear-gradient(180deg, rgba(31, 41, 55, .96), rgba(17, 24, 39, .98));
+      border: 1px solid var(--border);
+      border-radius: 22px;
+      box-shadow: var(--shadow);
+      overflow: hidden;
+    }
+
+    .card-header {
+      padding: 18px 20px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .card-header h2,
+    .card-header h3 {
+      margin: 0;
+      font-size: 16px;
+      letter-spacing: -0.01em;
+    }
+
+    .card-body {
+      padding: 18px 20px;
+    }
+
+    .stack {
+      display: grid;
+      gap: 14px;
+    }
+
+    label {
+      display: grid;
+      gap: 7px;
+      font-size: 13px;
+      color: var(--muted);
+      font-weight: 650;
+    }
+
+    input,
+    select,
+    textarea {
+      width: 100%;
+      border: 1px solid var(--border);
+      background: var(--input);
+      color: var(--text);
+      border-radius: 12px;
+      padding: 10px 12px;
+      font: inherit;
+      outline: none;
+    }
+
+    input:focus,
+    select:focus,
+    textarea:focus {
+      border-color: var(--accent-2);
+      box-shadow: 0 0 0 3px rgba(56, 189, 248, .15);
+    }
+
+    input[type="number"] {
+      appearance: textfield;
+    }
+
+    .row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .actions {
+      display: grid;
+      gap: 10px;
+      margin-top: 14px;
+    }
+
+    button,
+    .file-button {
+      border: 1px solid transparent;
+      border-radius: 14px;
+      padding: 11px 14px;
+      background: var(--panel-2);
+      color: var(--text);
+      font-weight: 800;
+      cursor: pointer;
+      transition: transform .12s ease, border-color .12s ease, background .12s ease;
+      text-align: center;
+    }
+
+    button:hover,
+    .file-button:hover {
+      transform: translateY(-1px);
+      border-color: #4b5563;
+      background: #273244;
+    }
+
+    button.primary {
+      background: linear-gradient(135deg, #16a34a, #22c55e);
+      color: #052e16;
+    }
+
+    button.info {
+      background: linear-gradient(135deg, #0284c7, #38bdf8);
+      color: #082f49;
+    }
+
+    button.ghost {
+      border-color: var(--border);
+      background: transparent;
+    }
+
+    button.small {
+      padding: 8px 10px;
+      font-size: 12px;
+      border-radius: 10px;
+    }
+
+    .switch {
+      display: flex;
+      align-items: start;
+      gap: 10px;
+      color: var(--text);
+      font-weight: 700;
+      line-height: 1.35;
+    }
+
+    .switch input {
+      width: 18px;
+      min-width: 18px;
+      height: 18px;
+      margin-top: 2px;
+      accent-color: var(--accent);
+    }
+
+    .help {
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.45;
+      margin: -6px 0 0;
+    }
+
+    .tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .tab {
+      min-width: 76px;
+      padding: 9px 10px;
+      border-radius: 999px;
+      background: #111827;
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+
+    .tab.active {
+      background: rgba(34, 197, 94, .14);
+      color: #86efac;
+      border-color: rgba(34, 197, 94, .45);
+    }
+
+    .bank-title {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+
+    .bank-title h2 {
+      margin: 0;
+      font-size: 20px;
+      letter-spacing: -0.02em;
+    }
+
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      border: 1px solid var(--border);
+      background: rgba(15, 23, 42, .7);
+      color: var(--muted);
+      border-radius: 999px;
+      padding: 6px 9px;
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .pill.green {
+      border-color: rgba(34, 197, 94, .35);
+      color: #86efac;
+    }
+
+    .pill.blue {
+      border-color: rgba(56, 189, 248, .35);
+      color: #7dd3fc;
+    }
+
+    .button-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    .btn-card {
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      background: rgba(15, 23, 42, .56);
+      overflow: hidden;
+    }
+
+    .btn-card.special {
+      border-color: rgba(245, 158, 11, .55);
+      box-shadow: inset 0 0 0 1px rgba(245, 158, 11, .18);
+    }
+
+    .btn-head {
+      padding: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .btn-name {
+      display: grid;
+      gap: 4px;
+    }
+
+    .btn-name strong {
+      font-size: 15px;
+    }
+
+    .btn-name span {
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .message-list {
+      padding: 14px;
+      display: grid;
+      gap: 12px;
+    }
+
+    .message-row {
+      display: grid;
+      grid-template-columns: 64px 82px 1fr 1fr;
+      gap: 8px;
+      align-items: end;
+    }
+
+    .message-row.extra {
+      display: none;
+    }
+
+    .show-advanced .message-row.extra {
+      display: grid;
+    }
+
+    .msg-label {
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 900;
+      padding-bottom: 12px;
+    }
+
+    .preview {
+      margin-top: 18px;
+    }
+
+    textarea {
+      min-height: 340px;
+      font-family: "Cascadia Code", "Fira Code", Consolas, monospace;
+      font-size: 12px;
+      line-height: 1.45;
+      resize: vertical;
+      white-space: pre;
+    }
+
+    .toast {
+      position: fixed;
+      right: 18px;
+      bottom: 18px;
+      max-width: 420px;
+      padding: 14px 16px;
+      border-radius: 16px;
+      background: #052e16;
+      border: 1px solid rgba(34, 197, 94, .35);
+      color: #bbf7d0;
+      box-shadow: var(--shadow);
+      opacity: 0;
+      transform: translateY(10px);
+      pointer-events: none;
+      transition: opacity .18s ease, transform .18s ease;
+      font-weight: 750;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .hidden {
+      display: none;
+    }
+
+    @media (max-width: 980px) {
+      .grid {
+        grid-template-columns: 1fr;
+      }
+
+      .button-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media (max-width: 620px) {
+      .message-row {
+        grid-template-columns: 1fr 1fr;
+      }
+
+      .msg-label {
+        grid-column: 1 / -1;
+        padding-bottom: 0;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <main class="app">
+    <header>
+      <h1>OpenMIDIStomper Editor</h1>
+      <p class="subtitle">
+        Editor simplificado para gerar a configuração do Arduino. Por padrão, o botão 1 até o botão 8 ficam como
+        <strong>CC 46 → CC 53</strong> em todos os bancos.
+      </p>
+    </header>
+
+    <section class="grid">
+      <aside class="card">
+        <div class="card-header">
+          <h2>Configuração rápida</h2>
+          <span class="pill green">8 bancos × 8 botões</span>
+        </div>
+
+        <div class="card-body stack">
+          <div class="row">
+            <label>
+              CC inicial
+              <input id="baseCcInput" type="number" min="0" max="127" value="46" />
+            </label>
+
+            <label>
+              Tipo padrão
+              <select id="defaultTypeInput">
+                <option value="CC" selected>CC</option>
+                <option value="NN">NN</option>
+                <option value="PC">PC</option>
+                <option value="T">T</option>
+              </select>
+            </label>
+          </div>
+
+          <label class="switch">
+            <input id="forceCc49Channel2Input" type="checkbox" checked />
+            <span>
+              Botão 4 / CC49 no canal MIDI 2
+              <small class="help" style="display:block;">No código isso vira canal interno 1. O valor 127 normalmente fica na lógica de envio do firmware.</small>
+            </span>
+          </label>
+
+          <label class="switch">
+            <input id="showAdvancedInput" type="checkbox" />
+            <span>
+              Mostrar mensagens 2 a 5
+              <small class="help" style="display:block;">Útil para editar mensagens extras. Por padrão ficam desativadas com valor -1.</small>
+            </span>
+          </label>
+
+          <div class="actions">
+            <button class="primary" onclick="applyDefaultMap()">Aplicar padrão 46 → 53 em todos</button>
+            <button class="info" onclick="copyFullHeader()">Copiar MessageConfigurations.h completo</button>
+            <button onclick="copyOnlyBody()">Copiar apenas linhas MESSAGE_...</button>
+            <button class="ghost" onclick="downloadHeader()">Baixar MessageConfigurations.h</button>
+
+            <label class="file-button">
+              Importar configuração existente
+              <input id="importInput" class="hidden" type="file" accept=".h,.txt,.cpp,.ino" />
+            </label>
+          </div>
+
+          <p class="help">
+            Dica: o canal no array é interno, começando em 0. Em muitos monitores MIDI, canal interno 0 aparece como canal 1.
+          </p>
+        </div>
+      </aside>
+
+      <section>
+        <div class="card">
+          <div class="card-header">
+            <h2>Bancos</h2>
+            <div id="tabs" class="tabs"></div>
+          </div>
+
+          <div class="card-body">
+            <div class="bank-title">
+              <h2 id="currentBankTitle">Bank 1</h2>
+              <div class="legend">
+                <span class="pill green">Botões 1-8 = 46-53</span>
+                <span class="pill blue">Mensagem 1 ativa</span>
+                <span class="pill">Mensagens extras = -1</span>
+              </div>
+            </div>
+
+            <div id="buttonGrid" class="button-grid"></div>
+          </div>
+        </div>
+
+        <div class="card preview">
+          <div class="card-header">
+            <h3>Prévia do código gerado</h3>
+            <button class="small" onclick="refreshPreview()">Atualizar prévia</button>
+          </div>
+          <div class="card-body">
+            <textarea id="previewOutput" spellcheck="false" readonly></textarea>
+          </div>
+        </div>
+      </section>
+    </section>
+  </main>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    const N_BANKS = 8;
+    const N_BUTTONS = 8;
+    const N_MESSAGES = 5;
+    const MESSAGE_TYPES = ['NN', 'CC', 'PC', 'T'];
+
+    let currentBank = 0;
+    let config = [];
+
+    const els = {
+      tabs: document.getElementById('tabs'),
+      buttonGrid: document.getElementById('buttonGrid'),
+      currentBankTitle: document.getElementById('currentBankTitle'),
+      previewOutput: document.getElementById('previewOutput'),
+      baseCcInput: document.getElementById('baseCcInput'),
+      defaultTypeInput: document.getElementById('defaultTypeInput'),
+      forceCc49Channel2Input: document.getElementById('forceCc49Channel2Input'),
+      showAdvancedInput: document.getElementById('showAdvancedInput'),
+      importInput: document.getElementById('importInput'),
+      toast: document.getElementById('toast')
+    };
+
+    function createEmptyConfig() {
+      return Array.from({ length: N_BANKS }, (_, bank) =>
+        Array.from({ length: N_BUTTONS }, (_, btn) =>
+          Array.from({ length: N_MESSAGES }, (_, msg) => ({
+            type: msg === 0 ? els.defaultTypeInput.value : 'NN',
+            val: msg === 0 ? getBaseCc() + btn : -1,
+            ch: msg === 0 && shouldForceCc49Channel2(btn) ? 1 : bank
+          }))
+        )
+      );
+    }
+
+    function getBaseCc() {
+      return clampInt(els.baseCcInput.value, 0, 127, 46);
+    }
+
+    function shouldForceCc49Channel2(btnIndex) {
+      return els.forceCc49Channel2Input.checked && btnIndex === 3;
+    }
+
+    function clampInt(value, min, max, fallback) {
+      const parsed = Number.parseInt(value, 10);
+      if (Number.isNaN(parsed)) return fallback;
+      return Math.min(max, Math.max(min, parsed));
+    }
+
+    function applyDefaultMap() {
+      const base = getBaseCc();
+      const defaultType = els.defaultTypeInput.value;
+
+      for (let bank = 0; bank < N_BANKS; bank++) {
+        for (let btn = 0; btn < N_BUTTONS; btn++) {
+          config[bank][btn][0] = {
+            type: defaultType,
+            val: base + btn,
+            ch: shouldForceCc49Channel2(btn) ? 1 : bank
+          };
+
+          for (let msg = 1; msg < N_MESSAGES; msg++) {
+            config[bank][btn][msg] = {
+              type: 'NN',
+              val: -1,
+              ch: bank
+            };
+          }
+        }
+      }
+
+      render();
+      showToast(`Padrão aplicado: botões 1-8 = ${base}-${base + 7} em todos os bancos.`);
+    }
+
+    function renderTabs() {
+      els.tabs.innerHTML = '';
+
+      for (let bank = 0; bank < N_BANKS; bank++) {
+        const tab = document.createElement('button');
+        tab.className = `tab ${bank === currentBank ? 'active' : ''}`;
+        tab.textContent = `Bank ${bank + 1}`;
+        tab.onclick = () => {
+          currentBank = bank;
+          render();
+        };
+        els.tabs.appendChild(tab);
+      }
+    }
+
+    function renderButtons() {
+      els.currentBankTitle.textContent = `Bank ${currentBank + 1}`;
+      els.buttonGrid.innerHTML = '';
+      els.buttonGrid.classList.toggle('show-advanced', els.showAdvancedInput.checked);
+
+      for (let btn = 0; btn < N_BUTTONS; btn++) {
+        const first = config[currentBank][btn][0];
+        const card = document.createElement('article');
+        card.className = `btn-card ${btn === 3 ? 'special' : ''}`;
+
+        const head = document.createElement('div');
+        head.className = 'btn-head';
+        head.innerHTML = `
+          <div class="btn-name">
+            <strong>Botão ${btn + 1}</strong>
+            <span>${first.type} ${first.val} • canal interno ${first.ch} / MIDI ${Number(first.ch) + 1}</span>
+          </div>
+          ${btn === 3 ? '<span class="pill">CC49</span>' : ''}
+        `;
+        card.appendChild(head);
+
+        const list = document.createElement('div');
+        list.className = 'message-list';
+
+        for (let msg = 0; msg < N_MESSAGES; msg++) {
+          list.appendChild(createMessageRow(currentBank, btn, msg));
+        }
+
+        card.appendChild(list);
+        els.buttonGrid.appendChild(card);
+      }
+    }
+
+    function createMessageRow(bank, btn, msg) {
+      const message = config[bank][btn][msg];
+
+      const row = document.createElement('div');
+      row.className = `message-row ${msg > 0 ? 'extra' : ''}`;
+
+      const label = document.createElement('div');
+      label.className = 'msg-label';
+      label.textContent = `Msg ${msg + 1}`;
+      row.appendChild(label);
+
+      const typeLabel = document.createElement('label');
+      typeLabel.textContent = 'Tipo';
+      const type = document.createElement('select');
+
+      for (const item of MESSAGE_TYPES) {
+        const option = document.createElement('option');
+        option.value = item;
+        option.textContent = item;
+        type.appendChild(option);
+      }
+
+      type.value = message.type;
+      type.onchange = () => {
+        config[bank][btn][msg].type = type.value;
+        renderButtons();
+        refreshPreview();
+      };
+
+      typeLabel.appendChild(type);
+      row.appendChild(typeLabel);
+
+      const valLabel = document.createElement('label');
+      valLabel.textContent = 'Número';
+      const val = document.createElement('input');
+      val.type = 'number';
+      val.min = '-1';
+      val.max = '127';
+      val.value = message.val;
+      val.oninput = () => {
+        config[bank][btn][msg].val = clampInt(val.value, -1, 127, -1);
+        renderButtons();
+        refreshPreview();
+      };
+
+      valLabel.appendChild(val);
+      row.appendChild(valLabel);
+
+      const chLabel = document.createElement('label');
+      chLabel.textContent = 'Canal interno';
+      const ch = document.createElement('input');
+      ch.type = 'number';
+      ch.min = '0';
+      ch.max = '15';
+      ch.value = message.ch;
+      ch.oninput = () => {
+        config[bank][btn][msg].ch = clampInt(ch.value, 0, 15, 0);
+        renderButtons();
+        refreshPreview();
+      };
+
+      chLabel.appendChild(ch);
+      row.appendChild(chLabel);
+
+      return row;
+    }
+
+    function render() {
+      renderTabs();
+      renderButtons();
+      refreshPreview();
+    }
+
+    function generateBody(bankFilter = null) {
+      const lines = [];
+
+      for (let bank = 0; bank < N_BANKS; bank++) {
+        if (bankFilter !== null && bank !== bankFilter) continue;
+
+        for (let btn = 0; btn < N_BUTTONS; btn++) {
+          for (let msg = 0; msg < N_MESSAGES; msg++) {
+            const item = config[bank][btn][msg];
+            lines.push(`MESSAGE_TYPE[${bank}][${btn}][${msg}] = ${item.type};`);
+            lines.push(`MESSAGE_VAL[${bank}][${btn}][${msg}] = ${item.val};`);
+            lines.push(`MESSAGE_CH[${bank}][${btn}][${msg}] = ${item.ch};`);
+          }
+        }
+      }
+
+      return lines.join('\n');
+    }
+
+    function generateHeader() {
+      return `#ifndef MESSAGE_CONFIGURATIONS_H
+#define MESSAGE_CONFIGURATIONS_H
+
+void configureMessages() {
+
+${generateBody()}
+
+}
+
+#endif`;
+    }
+
+    function refreshPreview() {
+      els.previewOutput.value = generateHeader();
+    }
+
+    async function copyText(text, message) {
+      try {
+        await navigator.clipboard.writeText(text);
+        showToast(message);
+      } catch (error) {
+        els.previewOutput.removeAttribute('readonly');
+        els.previewOutput.select();
+        document.execCommand('copy');
+        els.previewOutput.setAttribute('readonly', 'readonly');
+        showToast(message);
+      }
+    }
+
+    function copyFullHeader() {
+      copyText(generateHeader(), 'Arquivo completo copiado. Cole na aba MessageConfigurations.h do Arduino IDE.');
+    }
+
+    function copyOnlyBody() {
+      copyText(generateBody(), 'Linhas MESSAGE_ copiadas.');
+    }
+
+    function downloadHeader() {
+      const blob = new Blob([generateHeader()], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+
+      a.href = url;
+      a.download = 'MessageConfigurations.h';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+
+      URL.revokeObjectURL(url);
+      showToast('Arquivo MessageConfigurations.h baixado.');
+    }
+
+    function importConfigText(text) {
+      const regex = /MESSAGE_(TYPE|VAL|CH)\[(\d+)\]\[(\d+)\]\[(\d+)\]\s*=\s*([A-Za-z]+|-?\d+)\s*;/g;
+      let match;
+      let imported = 0;
+
+      while ((match = regex.exec(text)) !== null) {
+        const [, key, bankRaw, btnRaw, msgRaw, value] = match;
+        const bank = Number.parseInt(bankRaw, 10);
+        const btn = Number.parseInt(btnRaw, 10);
+        const msg = Number.parseInt(msgRaw, 10);
+
+        if (
+          bank >= 0 && bank < N_BANKS &&
+          btn >= 0 && btn < N_BUTTONS &&
+          msg >= 0 && msg < N_MESSAGES
+        ) {
+          if (key === 'TYPE' && MESSAGE_TYPES.includes(value)) {
+            config[bank][btn][msg].type = value;
+            imported++;
+          }
+
+          if (key === 'VAL') {
+            config[bank][btn][msg].val = clampInt(value, -1, 127, -1);
+            imported++;
+          }
+
+          if (key === 'CH') {
+            config[bank][btn][msg].ch = clampInt(value, 0, 15, 0);
+            imported++;
+          }
+        }
+      }
+
+      render();
+      showToast(imported ? `Importação concluída: ${imported} campos lidos.` : 'Nenhuma configuração MESSAGE_ encontrada no arquivo.');
+    }
+
+    function showToast(message) {
+      els.toast.textContent = message;
+      els.toast.classList.add('show');
+
+      clearTimeout(showToast.timer);
+      showToast.timer = setTimeout(() => {
+        els.toast.classList.remove('show');
+      }, 2800);
+    }
+
+    els.importInput.addEventListener('change', event => {
+      const file = event.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = e => importConfigText(String(e.target.result || ''));
+      reader.readAsText(file);
+      event.target.value = '';
+    });
+
+    els.baseCcInput.addEventListener('change', applyDefaultMap);
+    els.defaultTypeInput.addEventListener('change', applyDefaultMap);
+    els.forceCc49Channel2Input.addEventListener('change', applyDefaultMap);
+    els.showAdvancedInput.addEventListener('change', renderButtons);
+
+    config = createEmptyConfig();
+    render();
+  </script>
+</body>
+</html>

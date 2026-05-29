@@ -1,0 +1,1167 @@
+#include "MainComponent.h"
+
+#include <cmath>
+
+namespace stomper {
+namespace {
+
+constexpr int topbarHeight = 84;
+constexpr int bridgePort = 49152;
+constexpr double tunerHoldMs = 1200.0;
+constexpr double polyTunerHoldMs = 240.0;
+constexpr double tunerFrameMs = 50.0;
+constexpr double polyTunerFrameMs = 90.0;
+constexpr double staticTunerRepaintMs = 33.0;
+
+juce::Colour bgColour() { return juce::Colour(0xff050505); }
+juce::Colour panelColour() { return juce::Colour(0xf0111114); }
+juce::Colour panelStrongColour() { return juce::Colour(0xff08080a); }
+juce::Colour borderColour() { return juce::Colour(0x5a3f3f46); }
+juce::Colour textColour() { return juce::Colour(0xfff5f5f5); }
+juce::Colour mutedColour() { return juce::Colour(0xffa3a3a3); }
+juce::Colour greenColour() { return juce::Colour(0xff22c55e); }
+juce::Colour amberColour() { return juce::Colour(0xfff59e0b); }
+juce::Colour redColour() { return juce::Colour(0xffe11d2e); }
+juce::Colour redGlowColour() { return juce::Colour(0xffff2e3a); }
+juce::Colour redDeepColour() { return juce::Colour(0xff3a0a10); }
+
+juce::FontOptions displayFont(float size, int style = juce::Font::plain) {
+  return juce::FontOptions("Segoe UI Variable Display", size, style);
+}
+
+juce::FontOptions bodyFont(float size, int style = juce::Font::plain) {
+  return juce::FontOptions("Segoe UI Variable Text", size, style);
+}
+
+juce::String toJuce(const std::string& value) {
+  return juce::String::fromUTF8(value.c_str());
+}
+
+double nowMs() {
+  return juce::Time::getMillisecondCounterHiRes();
+}
+
+juce::Colour actionColour(const FootAction& action) {
+  return juce::Colour(ui::actionColourForCc(action.target.cc));
+}
+
+juce::String tunerNeighborName(const juce::String& noteName, int offset) {
+  static const juce::StringArray names{"C", "C#/Db", "D", "D#/Eb", "E", "F", "F#/Gb", "G", "G#/Ab", "A", "A#/Bb", "B"};
+  auto root = noteName;
+  while (root.isNotEmpty() && root.getLastCharacter() >= '0' && root.getLastCharacter() <= '9') {
+    root = root.dropLastCharacters(1);
+  }
+
+  int index = -1;
+  for (int i = 0; i < names.size(); ++i) {
+    if (names[i] == root || names[i].contains(root)) {
+      index = i;
+      break;
+    }
+  }
+  if (index < 0) return "--";
+  return names[(index + offset + names.size()) % names.size()];
+}
+
+juce::String tunerModeTitle(const juce::String& tunerType) {
+  if (tunerType == "strobe") return "STROBE";
+  if (tunerType == "coarse") return "COARSE";
+  return "POLY";
+}
+
+juce::String profileLabel(TuningProfile profile) {
+  switch (profile) {
+    case TuningProfile::Bass4Standard: return "BASS 4";
+    case TuningProfile::Bass5Standard: return "BASS 5";
+    case TuningProfile::Auto: return "AUTO";
+    case TuningProfile::GuitarStandard:
+    default: return "GUITAR";
+  }
+}
+
+} // namespace
+
+juce::Font StomperLookAndFeel::getTextButtonFont(juce::TextButton&, int buttonHeight) {
+  return juce::Font(bodyFont(static_cast<float>(juce::jlimit(14, 18, buttonHeight / 3)), juce::Font::bold));
+}
+
+void StomperLookAndFeel::drawButtonBackground(juce::Graphics& g,
+                                              juce::Button& button,
+                                              const juce::Colour& backgroundColour,
+                                              bool shouldDrawButtonAsHighlighted,
+                                              bool shouldDrawButtonAsDown) {
+  auto bounds = button.getLocalBounds().toFloat().reduced(0.5f);
+  auto fill = backgroundColour;
+  auto outline = borderColour().withAlpha(0.85f);
+
+  if (button.getButtonText().containsIgnoreCase("Tuner ON")) {
+    fill = redDeepColour();
+    outline = redGlowColour().withAlpha(0.86f);
+  }
+  if (shouldDrawButtonAsDown) {
+    fill = redColour().withAlpha(0.90f);
+    outline = redGlowColour();
+  } else if (shouldDrawButtonAsHighlighted) {
+    fill = fill.brighter(0.08f);
+    outline = redGlowColour().withAlpha(0.74f);
+  }
+
+  g.setColour(fill);
+  g.fillRoundedRectangle(bounds, 10.0f);
+  g.setColour(outline);
+  g.drawRoundedRectangle(bounds, 10.0f, shouldDrawButtonAsHighlighted ? 1.4f : 1.0f);
+}
+
+void StomperLookAndFeel::drawButtonText(juce::Graphics& g,
+                                        juce::TextButton& button,
+                                        bool,
+                                        bool) {
+  g.setColour(textColour());
+  g.setFont(getTextButtonFont(button, button.getHeight()));
+  g.drawFittedText(button.getButtonText(), button.getLocalBounds().reduced(14, 0), juce::Justification::centred, 1, 0.72f);
+}
+
+juce::Font StomperLookAndFeel::getComboBoxFont(juce::ComboBox& box) {
+  return juce::Font(bodyFont(static_cast<float>(juce::jlimit(14, 18, box.getHeight() / 3)), juce::Font::bold));
+}
+
+void StomperLookAndFeel::drawComboBox(juce::Graphics& g,
+                                      int width,
+                                      int height,
+                                      bool isButtonDown,
+                                      int,
+                                      int,
+                                      int,
+                                      int,
+                                      juce::ComboBox&) {
+  auto bounds = juce::Rectangle<float>(0.5f, 0.5f, static_cast<float>(width) - 1.0f, static_cast<float>(height) - 1.0f);
+  g.setColour(isButtonDown ? redDeepColour() : juce::Colour(0xff202225));
+  g.fillRoundedRectangle(bounds, 10.0f);
+  g.setColour((isButtonDown ? redGlowColour() : borderColour()).withAlpha(0.86f));
+  g.drawRoundedRectangle(bounds, 10.0f, 1.0f);
+
+  const float cx = static_cast<float>(width) - 24.0f;
+  const float cy = static_cast<float>(height) * 0.5f;
+  juce::Path arrow;
+  arrow.startNewSubPath(cx - 7.0f, cy - 3.0f);
+  arrow.lineTo(cx, cy + 4.0f);
+  arrow.lineTo(cx + 7.0f, cy - 3.0f);
+  g.setColour(textColour());
+  g.strokePath(arrow, juce::PathStrokeType(2.2f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+}
+
+void StomperLookAndFeel::positionComboBoxText(juce::ComboBox& box, juce::Label& label) {
+  label.setBounds(14, 0, box.getWidth() - 42, box.getHeight());
+  label.setFont(getComboBoxFont(box));
+  label.setJustificationType(juce::Justification::centredLeft);
+}
+
+MainComponent::MainComponent() {
+  setOpaque(true);
+  setSize(1536, 864);
+  setLookAndFeel(&lookAndFeel_);
+
+  addAndMakeVisible(connectMidiButton_);
+  addAndMakeVisible(tunerButton_);
+  addAndMakeVisible(fullscreenButton_);
+  addAndMakeVisible(resetButton_);
+  addAndMakeVisible(tunerTypeBox_);
+
+  tunerTypeBox_.addItem("Poly", 1);
+  tunerTypeBox_.addItem("Coarse", 2);
+  tunerTypeBox_.addItem("Strobe", 3);
+  tunerTypeBox_.setSelectedId(1, juce::dontSendNotification);
+  tunerTypeBox_.setVisible(false);
+  tunerTypeBox_.onChange = [this] {
+    switch (tunerTypeBox_.getSelectedId()) {
+      case 2: tunerType_ = "coarse"; break;
+      case 3: tunerType_ = "strobe"; break;
+      default: tunerType_ = "poly"; break;
+    }
+    tunerState_ = {};
+    heldTunerState_ = {};
+    polyTunerState_ = {};
+    heldPolyTunerState_ = {};
+    heldPolyFocusState_ = {};
+    heldPolyFocusStateAtMs_ = -1000.0;
+    polyFallbackCandidateSinceMs_ = -1000.0;
+    polyFallbackCandidateLastSeenMs_ = -1000.0;
+    polyFallbackCandidateMidi_ = -1;
+    polyFallbackCandidateProfile_ = TuningProfile::Auto;
+    repaint();
+  };
+
+  connectMidiButton_.onClick = [this] { connectMidi(false); };
+  tunerButton_.onClick = [this] { setTunerEnabled(!tunerEnabled_.load()); };
+  resetButton_.onClick = [this] {
+    pedalboard_.reset();
+    subtitle_ = "Visual resetado";
+    repaint();
+  };
+  fullscreenButton_.onClick = [this] {
+    if (auto* peer = getPeer()) {
+      peer->setFullScreen(!peer->isFullScreen());
+    }
+  };
+
+  abletonSocket_.setEnablePortReuse(true);
+  abletonSocketReady_ = abletonSocket_.bindToPort(bridgePort, "127.0.0.1");
+  abletonStatus_ = abletonSocketReady_ ? "sem entrada" : "porta ocupada";
+
+  styleControls();
+  connectMidi(true);
+  startTimerHz(ui::targetFrameRateHz());
+}
+
+MainComponent::~MainComponent() {
+  stopTimer();
+  connectMidiButton_.setLookAndFeel(nullptr);
+  tunerButton_.setLookAndFeel(nullptr);
+  fullscreenButton_.setLookAndFeel(nullptr);
+  resetButton_.setLookAndFeel(nullptr);
+  tunerTypeBox_.setLookAndFeel(nullptr);
+  setLookAndFeel(nullptr);
+  if (midiInput_) {
+    midiInput_->stop();
+    midiInput_.reset();
+  }
+  stopTunerAudio();
+  abletonSocket_.shutdown();
+}
+
+void MainComponent::styleControls() {
+  auto styleButton = [](juce::TextButton& button, juce::Colour fill, juce::Colour outline, juce::Colour text) {
+    button.setColour(juce::TextButton::buttonColourId, fill);
+    button.setColour(juce::TextButton::buttonOnColourId, fill.brighter(0.08f));
+    button.setColour(juce::TextButton::textColourOffId, text);
+    button.setColour(juce::TextButton::textColourOnId, text);
+    button.setColour(juce::ComboBox::outlineColourId, outline);
+  };
+
+  styleButton(connectMidiButton_, juce::Colour(0xff202225), borderColour(), textColour());
+  styleButton(tunerButton_, juce::Colour(0xff202225), borderColour(), textColour());
+  styleButton(fullscreenButton_, juce::Colour(0xff202225), borderColour(), textColour());
+  styleButton(resetButton_, juce::Colour(0xff202225), borderColour(), textColour());
+
+  tunerTypeBox_.setColour(juce::ComboBox::backgroundColourId, juce::Colour(0xff202225));
+  tunerTypeBox_.setColour(juce::ComboBox::textColourId, textColour());
+  tunerTypeBox_.setColour(juce::ComboBox::outlineColourId, borderColour());
+  tunerTypeBox_.setColour(juce::ComboBox::arrowColourId, textColour());
+}
+
+void MainComponent::paint(juce::Graphics& g) {
+  const auto bounds = getLocalBounds();
+  g.fillAll(bgColour());
+
+  drawTopBar(g, getLocalBounds().removeFromTop(topbarHeight));
+
+  auto stage = getLocalBounds().withTrimmedTop(topbarHeight).reduced(22, 18);
+  const int gap = 20;
+  const float cellW = static_cast<float>(stage.getWidth() - (3 * gap)) / 4.0f;
+  const float cellH = static_cast<float>(stage.getHeight() - gap) / 2.0f;
+
+  const auto& order = displayOrder();
+  for (std::size_t index = 0; index < order.size(); ++index) {
+    const int col = static_cast<int>(index % 4);
+    const int row = static_cast<int>(index / 4);
+    const auto footNumber = order[index];
+    const auto configIt = std::find_if(footConfigs().begin(), footConfigs().end(), [footNumber](const FootConfig& foot) {
+      return foot.number == footNumber;
+    });
+    if (configIt == footConfigs().end()) continue;
+
+    juce::Rectangle<float> card(stage.getX() + col * (cellW + gap),
+                                stage.getY() + row * (cellH + gap),
+                                cellW,
+                                cellH);
+    if (footNumber == 4) {
+      tapCardBounds_ = card;
+    }
+    drawFoot(g, *configIt, card);
+  }
+
+  if (tunerEnabled_.load()) {
+    drawTunerOverlay(g);
+  }
+}
+
+void MainComponent::resized() {
+  auto topbar = getLocalBounds().removeFromTop(topbarHeight).reduced(24, 16);
+  const bool showTunerType = ui::shouldShowTunerTypeSelector(tunerEnabled_.load());
+  auto controls = topbar.removeFromRight(showTunerType ? 760 : 612);
+  resetButton_.setBounds(controls.removeFromRight(88));
+  controls.removeFromRight(10);
+  fullscreenButton_.setBounds(controls.removeFromRight(132));
+  controls.removeFromRight(10);
+  tunerButton_.setBounds(controls.removeFromRight(104));
+  controls.removeFromRight(10);
+  if (showTunerType) {
+    tunerTypeBox_.setBounds(controls.removeFromRight(132));
+    controls.removeFromRight(10);
+  } else {
+    tunerTypeBox_.setBounds({});
+  }
+  connectMidiButton_.setBounds(controls.removeFromRight(166));
+}
+
+void MainComponent::connectMidi(bool quiet) {
+  const auto devices = juce::MidiInput::getAvailableDevices();
+  std::vector<std::string> deviceNames;
+  deviceNames.reserve(static_cast<std::size_t>(devices.size()));
+  for (const auto& device : devices) {
+    deviceNames.push_back(device.name.toStdString());
+  }
+
+  if (midiInput_) {
+    midiInput_->stop();
+    midiInput_.reset();
+  }
+
+  if (devices.isEmpty()) {
+    midiStatus_ = "sem entrada";
+    if (!quiet) subtitle_ = "Nenhuma entrada MIDI encontrada";
+    repaint();
+    return;
+  }
+
+  const auto selectedName = chooseStomperMidiDeviceName(deviceNames);
+  if (!selectedName) {
+    midiStatus_ = "sem StomperAYRES";
+    if (!quiet) subtitle_ = "Entrada StomperAYRES nao encontrada";
+    repaint();
+    return;
+  }
+
+  auto selected = devices[0];
+  for (const auto& device : devices) {
+    if (device.name == toJuce(*selectedName)) {
+      selected = device;
+      break;
+    }
+  }
+
+  midiInput_ = juce::MidiInput::openDevice(selected.identifier, this);
+  if (midiInput_) {
+    midiInput_->start();
+    midiStatus_ = selected.name;
+    subtitle_ = juce::String(quiet ? "Auto conectado: " : "Conectado: ") + selected.name;
+  } else {
+    midiStatus_ = "erro MIDI";
+    subtitle_ = "Nao consegui abrir a entrada MIDI";
+  }
+  repaint();
+}
+
+void MainComponent::processControlChange(int cc, int channel, int value) {
+  lastMidiMessage_ = "CC" + juce::String(cc) + " CH" + juce::String(channel) + " " + juce::String(value);
+  subtitle_ = "Ultimo MIDI: " + lastMidiMessage_;
+
+  if (cc == 49 && channel == 2 && tapTempo_.handleControlValue(value, static_cast<std::int64_t>(nowMs()))) {
+    currentBpm_ = tapTempo_.bpm();
+    manualPulseRunning_ = true;
+    triggerTempoPulse();
+  }
+
+  if (cc == 66 && channel == 1) {
+    setTunerEnabled(value >= activeThreshold());
+  }
+
+  pedalboard_.applyControlChange(cc, channel, value);
+  repaint();
+}
+
+void MainComponent::setTunerEnabled(bool enabled) {
+  if (tunerEnabled_.load() == enabled) {
+    return;
+  }
+
+  tunerEnabled_.store(enabled);
+  tunerButton_.setButtonText(enabled ? "Tuner ON" : "Tuner");
+  tunerTypeBox_.setVisible(ui::shouldShowTunerTypeSelector(enabled));
+
+  if (enabled) {
+    startTunerAudio();
+  } else {
+    stopTunerAudio();
+    tunerState_ = {};
+    heldTunerState_ = {};
+    polyTunerState_ = {};
+    heldPolyTunerState_ = {};
+    heldPolyFocusState_ = {};
+    heldTunerStateAtMs_ = -1000.0;
+    heldPolyTunerStateAtMs_ = -1000.0;
+    heldPolyFocusStateAtMs_ = -1000.0;
+    polyFallbackCandidateSinceMs_ = -1000.0;
+    polyFallbackCandidateLastSeenMs_ = -1000.0;
+    polyFallbackCandidateMidi_ = -1;
+    polyFallbackCandidateProfile_ = TuningProfile::Auto;
+  }
+  resized();
+  repaint();
+}
+
+void MainComponent::startTunerAudio() {
+  if (audioDeviceRunning_) {
+    return;
+  }
+
+  std::vector<std::string> inputNames;
+  juce::String preferredTypeName;
+  for (auto* type : audioDeviceManager_.getAvailableDeviceTypes()) {
+    const auto names = type->getDeviceNames(true);
+    for (const auto& name : names) {
+      inputNames.push_back(name.toStdString());
+    }
+  }
+
+  const auto preferredInput = chooseTunerAudioInputName(inputNames);
+  const auto preferredInputName = preferredInput ? toJuce(*preferredInput) : juce::String{};
+  if (preferredInputName.isNotEmpty()) {
+    for (auto* type : audioDeviceManager_.getAvailableDeviceTypes()) {
+      if (type->getDeviceNames(true).contains(preferredInputName)) {
+        preferredTypeName = type->getTypeName();
+        break;
+      }
+    }
+  }
+
+  audioInputPeak_.store(0.0f);
+  juce::String audioError;
+  if (preferredInputName.isNotEmpty()) {
+    if (preferredTypeName.isNotEmpty()) {
+      audioDeviceManager_.setCurrentAudioDeviceType(preferredTypeName, false);
+    }
+
+    juce::AudioDeviceManager::AudioDeviceSetup setup;
+    setup.inputDeviceName = preferredInputName;
+    setup.outputDeviceName = {};
+    setup.sampleRate = tunerPreferredSampleRateHz();
+    setup.useDefaultInputChannels = true;
+    setup.useDefaultOutputChannels = true;
+    audioError = audioDeviceManager_.initialise(tunerInputChannelCount(), 0, nullptr, false, {}, &setup);
+  }
+
+  if (preferredInputName.isEmpty() || audioError.isNotEmpty()) {
+    audioError = audioDeviceManager_.initialise(tunerInputChannelCount(), 0, nullptr, true, preferredInputName);
+  }
+
+  if (audioError.isEmpty()) {
+    audioDeviceManager_.addAudioCallback(this);
+    audioDeviceRunning_ = true;
+    const auto setup = audioDeviceManager_.getAudioDeviceSetup();
+    subtitle_ = setup.inputDeviceName.isNotEmpty() ? "Tuner audio: " + setup.inputDeviceName
+                                                   : "Tuner aberto: entrada de audio ativa";
+  } else {
+    subtitle_ = "Nao consegui abrir audio: " + audioError;
+  }
+}
+
+void MainComponent::stopTunerAudio() {
+  if (!audioDeviceRunning_) {
+    return;
+  }
+
+  audioDeviceManager_.removeAudioCallback(this);
+  audioDeviceManager_.closeAudioDevice();
+  audioDeviceRunning_ = false;
+  audioBufferFilled_ = false;
+  audioInputPeak_.store(0.0f);
+  audioWritePosition_ = 0;
+}
+
+void MainComponent::pollAbletonBridge() {
+  if (!abletonSocketReady_) return;
+
+  char buffer[2048]{};
+  while (abletonSocket_.waitUntilReady(true, 0) == 1) {
+    const int bytes = abletonSocket_.read(buffer, static_cast<int>(sizeof(buffer) - 1), false);
+    if (bytes <= 0) break;
+    buffer[bytes] = '\0';
+    if (const auto state = parseAbletonBridgePacket(std::string_view(buffer, static_cast<std::size_t>(bytes)))) {
+      applyAbletonState(*state);
+    }
+  }
+}
+
+void MainComponent::applyAbletonState(const AbletonState& state) {
+  currentBpm_ = clampBpm(state.tempo);
+  abletonPlaying_ = state.isPlaying;
+  abletonStatus_ = juce::String(state.isPlaying ? "PLAY " : "STOP ") + juce::String(static_cast<int>(std::round(currentBpm_))) + " BPM";
+  subtitle_ = "Ableton: " + toJuce(state.selectedTrackName.empty() ? std::string("sem track") : state.selectedTrackName);
+  if (!state.selectedSceneName.empty()) {
+    subtitle_ += " / " + toJuce(state.selectedSceneName);
+  }
+  if (abletonPlaying_) {
+    triggerTempoPulse();
+  }
+}
+
+void MainComponent::triggerTempoPulse() {
+  lastPulseMs_ = nowMs();
+  pulseStartMs_ = lastPulseMs_;
+  repaint();
+}
+
+void MainComponent::updateTunerFromAudio() {
+  if (!tunerEnabled_.load()) return;
+
+  const double now = nowMs();
+  const double frameMs = tunerType_ == "poly" ? polyTunerFrameMs : tunerFrameMs;
+  if (now - lastTunerAnalysisMs_ < frameMs) {
+    return;
+  }
+  lastTunerAnalysisMs_ = now;
+
+  std::array<float, 8192> snapshot{};
+  {
+    std::lock_guard lock(audioMutex_);
+    if (!audioBufferFilled_) {
+      return;
+    }
+
+    int dest = 0;
+    for (int i = audioWritePosition_; i < static_cast<int>(audioAnalysisBuffer_.size()); ++i) {
+      snapshot[static_cast<std::size_t>(dest++)] = audioAnalysisBuffer_[static_cast<std::size_t>(i)];
+    }
+    for (int i = 0; i < audioWritePosition_; ++i) {
+      snapshot[static_cast<std::size_t>(dest++)] = audioAnalysisBuffer_[static_cast<std::size_t>(i)];
+    }
+  }
+
+  if (!ui::shouldAnalyzeTunerInput(audioInputPeak_.load())) {
+    if (tunerType_ == "poly"
+        && ui::shouldHoldPolyFocus(heldPolyFocusState_.fallbackMono && heldPolyFocusState_.mono.active,
+                                   now - heldPolyFocusStateAtMs_)) {
+      polyTunerState_ = heldPolyFocusState_;
+      tunerState_ = heldPolyFocusState_.mono;
+      return;
+    }
+
+    tunerState_ = {};
+    heldTunerState_ = {};
+    polyTunerState_ = {};
+    heldPolyTunerState_ = {};
+    heldPolyFocusState_ = {};
+    heldPolyFocusStateAtMs_ = -1000.0;
+    polyFallbackCandidateSinceMs_ = -1000.0;
+    polyFallbackCandidateLastSeenMs_ = -1000.0;
+    polyFallbackCandidateMidi_ = -1;
+    polyFallbackCandidateProfile_ = TuningProfile::Auto;
+    return;
+  }
+
+  if (tunerType_ == "poly") {
+    auto rawPolyState = getPolyTunerState(snapshot.data(), static_cast<int>(snapshot.size()), tunerAnalysisSampleRateHz(audioSampleRate_));
+    if (rawPolyState.fallbackMono) {
+      const int candidateMidi = rawPolyState.mono.note ? rawPolyState.mono.note->midi : -1;
+      const bool candidateChanged = candidateMidi != polyFallbackCandidateMidi_
+        || rawPolyState.profile != polyFallbackCandidateProfile_;
+      if (polyFallbackCandidateSinceMs_ < 0.0 || candidateChanged) {
+        polyFallbackCandidateSinceMs_ = now;
+        polyFallbackCandidateMidi_ = candidateMidi;
+        polyFallbackCandidateProfile_ = rawPolyState.profile;
+        heldPolyFocusState_ = {};
+        heldPolyFocusStateAtMs_ = -1000.0;
+      }
+      polyFallbackCandidateLastSeenMs_ = now;
+      if (!ui::shouldShowPolyFocus(true, rawPolyState.activeStringCount, now - polyFallbackCandidateSinceMs_)) {
+        rawPolyState.fallbackMono = false;
+        rawPolyState.mono = {};
+      } else {
+        heldPolyFocusState_ = rawPolyState;
+        heldPolyFocusStateAtMs_ = now;
+      }
+    } else if (!ui::shouldKeepPolyFallbackCandidate(polyFallbackCandidateSinceMs_ >= 0.0,
+                                                    now - polyFallbackCandidateLastSeenMs_)) {
+      polyFallbackCandidateSinceMs_ = -1000.0;
+      polyFallbackCandidateLastSeenMs_ = -1000.0;
+      polyFallbackCandidateMidi_ = -1;
+      polyFallbackCandidateProfile_ = TuningProfile::Auto;
+    }
+
+    if (!rawPolyState.fallbackMono
+        && rawPolyState.activeStringCount < 4
+        && ui::shouldHoldPolyFocus(heldPolyFocusState_.fallbackMono && heldPolyFocusState_.mono.active,
+                                   now - heldPolyFocusStateAtMs_)) {
+      rawPolyState = heldPolyFocusState_;
+    } else if (rawPolyState.activeStringCount >= 4) {
+      heldPolyFocusState_ = {};
+      heldPolyFocusStateAtMs_ = -1000.0;
+    }
+
+    if (rawPolyState.active) {
+      polyTunerState_ = rawPolyState;
+      heldPolyTunerState_ = rawPolyState;
+      heldPolyTunerStateAtMs_ = now;
+    } else if (heldPolyTunerState_.active && now - heldPolyTunerStateAtMs_ <= polyTunerHoldMs) {
+      polyTunerState_ = heldPolyTunerState_;
+    } else {
+      polyTunerState_ = {};
+    }
+
+    if (polyTunerState_.fallbackMono && polyTunerState_.mono.active) {
+      tunerState_ = polyTunerState_.mono;
+      heldTunerState_ = polyTunerState_.mono;
+      heldTunerStateAtMs_ = now;
+    } else {
+      tunerState_ = {};
+    }
+    return;
+  }
+
+  auto rawState = getTunerState(snapshot.data(), static_cast<int>(snapshot.size()), tunerAnalysisSampleRateHz(audioSampleRate_));
+  if (rawState.active && rawState.note) {
+    tunerState_ = rawState;
+    heldTunerState_ = rawState;
+    heldTunerStateAtMs_ = now;
+  } else if (heldTunerState_.active && now - heldTunerStateAtMs_ <= tunerHoldMs) {
+    tunerState_ = heldTunerState_;
+  } else {
+    tunerState_ = {};
+  }
+}
+
+void MainComponent::drawTopBar(juce::Graphics& g, juce::Rectangle<int> bounds) {
+  g.setColour(juce::Colour(0xf409090a));
+  g.fillRect(bounds);
+  g.setColour(borderColour());
+  g.drawHorizontalLine(bounds.getBottom() - 1, 0.0f, static_cast<float>(getWidth()));
+
+  auto left = bounds.reduced(26, 10);
+  left.removeFromRight((ui::shouldShowTunerTypeSelector(tunerEnabled_.load()) ? 760 : 612) + 12);
+  auto bpm = left.removeFromLeft(156).toFloat();
+  g.setColour(panelStrongColour());
+  g.fillRoundedRectangle(bpm, 26.0f);
+  g.setColour(amberColour().withAlpha(0.48f));
+  g.drawRoundedRectangle(bpm, 26.0f, 1.3f);
+  g.setColour(juce::Colour(0xfffde68a));
+  g.setFont(bodyFont(15.0f, juce::Font::bold));
+  g.drawText("BPM", bpm.removeFromLeft(54), juce::Justification::centred);
+  g.setColour(textColour());
+  g.setFont(displayFont(40.0f, juce::Font::bold));
+  g.drawText(juce::String(static_cast<int>(std::round(currentBpm_))), bpm, juce::Justification::centredLeft);
+
+  left.removeFromLeft(16);
+  juce::Rectangle<float> ableton;
+  juce::Rectangle<float> status;
+  if (!tunerEnabled_.load() && left.getWidth() >= 560) {
+    ableton = left.removeFromRight(176).toFloat();
+    left.removeFromRight(10);
+    status = left.removeFromRight(176).toFloat();
+    left.removeFromRight(14);
+  }
+  auto brand = left;
+  g.setColour(textColour());
+  g.setFont(displayFont(32.0f, juce::Font::bold));
+  g.drawFittedText("StomperAYRES Foot Display", brand.removeFromTop(38), juce::Justification::centredLeft, 1, 0.72f);
+  g.setColour(mutedColour());
+  g.setFont(bodyFont(13.5f, juce::Font::bold));
+  g.drawFittedText(subtitle_, brand.toNearestInt(), juce::Justification::centredLeft, 1, 0.72f);
+
+  if (!status.isEmpty()) {
+    g.setColour(panelColour());
+    g.fillRoundedRectangle(status, 22.0f);
+    g.setColour(borderColour());
+    g.drawRoundedRectangle(status, 22.0f, 1.0f);
+    g.setColour(midiInput_ ? greenColour() : amberColour());
+    g.fillEllipse(status.getX() + 16.0f, status.getCentreY() - 6.0f, 12.0f, 12.0f);
+    g.setColour(mutedColour());
+    g.setFont(bodyFont(13.5f, juce::Font::bold));
+    g.drawFittedText(midiStatus_, status.reduced(36.0f, 0.0f).toNearestInt(), juce::Justification::centredLeft, 1, 0.7f);
+  }
+
+  if (!ableton.isEmpty()) {
+    g.setColour(panelColour());
+    g.fillRoundedRectangle(ableton, 22.0f);
+    g.setColour(borderColour());
+    g.drawRoundedRectangle(ableton, 22.0f, 1.0f);
+    g.setColour(abletonPlaying_ ? greenColour() : amberColour());
+    g.fillEllipse(ableton.getX() + 16.0f, ableton.getCentreY() - 6.0f, 12.0f, 12.0f);
+    g.setColour(mutedColour());
+    g.drawFittedText(abletonStatus_, ableton.reduced(36.0f, 0.0f).toNearestInt(), juce::Justification::centredLeft, 1, 0.7f);
+  }
+}
+
+void MainComponent::drawFoot(juce::Graphics& g, const FootConfig& foot, juce::Rectangle<float> bounds) {
+  const auto state = pedalboard_.stateForFoot(foot.number);
+  const bool anyActive = state.primary || state.secondary || state.hold;
+  const bool tapFoot = foot.isTap;
+  const double pulseAge = nowMs() - pulseStartMs_;
+  const float tapPulseLevel = tapFoot ? static_cast<float>(ui::tapPulseLevel(pulseAge)) : 0.0f;
+  const bool tapPulse = tapPulseLevel > 0.001f;
+  const auto primaryColour = foot.primary ? actionColour(*foot.primary) : redColour();
+  const auto secondaryColour = foot.secondary ? actionColour(*foot.secondary) : redGlowColour();
+  const auto holdColour = foot.hold ? actionColour(*foot.hold) : amberColour();
+  auto stateColour = primaryColour;
+
+  auto fill = panelColour();
+  auto border = borderColour();
+  if (state.primary && state.secondary) {
+    stateColour = primaryColour.interpolatedWith(secondaryColour, 0.52f);
+    fill = panelStrongColour().interpolatedWith(stateColour.darker(0.72f), 0.48f);
+    border = stateColour.withAlpha(0.92f);
+  } else if (state.hold) {
+    stateColour = holdColour;
+    fill = panelStrongColour().interpolatedWith(stateColour.darker(0.70f), 0.34f);
+    border = stateColour.withAlpha(0.88f);
+  } else if (state.primary || state.secondary) {
+    stateColour = state.primary ? primaryColour : secondaryColour;
+    fill = panelStrongColour().interpolatedWith(stateColour.darker(0.72f), 0.34f);
+    border = stateColour.withAlpha(0.86f);
+  }
+  if (tapPulse) {
+    fill = fill.interpolatedWith(primaryColour.darker(0.72f), 0.24f * tapPulseLevel);
+    border = primaryColour.withAlpha(0.62f + (0.30f * tapPulseLevel));
+  }
+
+  g.setColour(fill);
+  g.fillRoundedRectangle(bounds, 24.0f);
+  if (tapPulse) {
+    g.setColour(primaryColour.withAlpha(0.12f * tapPulseLevel));
+    g.fillRoundedRectangle(bounds.reduced(5.0f), 20.0f);
+  }
+  g.setColour(border);
+  g.drawRoundedRectangle(bounds, 24.0f, anyActive || tapPulse ? 1.8f + (1.2f * tapPulseLevel) : 1.0f);
+  if (anyActive) {
+    g.setColour(stateColour.withAlpha(0.16f));
+    g.fillRoundedRectangle(bounds.reduced(8.0f), 20.0f);
+  }
+
+  auto content = bounds.reduced(24.0f, 22.0f);
+  auto header = content.removeFromTop(112.0f);
+  auto numberBox = header.removeFromRight(94.0f).withSizeKeepingCentre(76.0f, 76.0f);
+  g.setColour(panelStrongColour());
+  g.fillRoundedRectangle(numberBox, 18.0f);
+  g.setColour(borderColour().withAlpha(0.55f));
+  g.drawRoundedRectangle(numberBox, 18.0f, 1.0f);
+  g.setColour(textColour());
+  g.setFont(displayFont(54.0f, juce::Font::bold));
+  g.drawText(juce::String(foot.number), numberBox, juce::Justification::centred);
+
+  auto titleArea = header.withTrimmedRight(12.0f).removeFromTop(78.0f);
+  g.setColour(textColour());
+  g.setFont(displayFont(44.0f, juce::Font::bold));
+  g.drawFittedText(toJuce(foot.name), titleArea.toNearestInt(), juce::Justification::centredLeft, 2, 0.70f);
+  g.setColour(mutedColour());
+  g.setFont(bodyFont(16.5f, juce::Font::bold));
+  g.drawText("FOOT " + juce::String(foot.number), header.withTrimmedRight(12.0f).withHeight(24.0f), juce::Justification::centredLeft);
+
+  const float rowHeight = 54.0f;
+  const float rowGap = 11.0f;
+  if (foot.isTap) {
+    auto rows = content.removeFromBottom(144.0f);
+    if (foot.primary) {
+      drawActionRow(g, *foot.primary, tapPulse, rows.removeFromTop(rowHeight), primaryColour);
+    }
+    rows.removeFromTop(rowGap);
+    g.setColour(panelStrongColour().interpolatedWith(primaryColour.darker(0.72f), 0.32f + (0.18f * tapPulseLevel)));
+    auto bpmBox = rows.removeFromTop(78.0f);
+    g.fillRoundedRectangle(bpmBox, 18.0f);
+    g.setColour(primaryColour.withAlpha(0.54f + (0.36f * tapPulseLevel)));
+    g.drawRoundedRectangle(bpmBox, 18.0f, 1.0f + (1.4f * tapPulseLevel));
+    g.setColour(juce::Colour(0xfffde68a));
+    g.setFont(bodyFont(24.0f, juce::Font::bold));
+    g.drawText("BPM", bpmBox.reduced(28.0f, 0.0f), juce::Justification::centredLeft);
+    g.setColour(textColour());
+    g.setFont(displayFont(62.0f, juce::Font::bold));
+    g.drawText(juce::String(static_cast<int>(std::round(currentBpm_))), bpmBox.reduced(28.0f, 0.0f), juce::Justification::centredRight);
+    return;
+  }
+
+  int visibleRows = 0;
+  if (foot.primary) ++visibleRows;
+  if (foot.secondary) ++visibleRows;
+  if (foot.hold && foot.hold->visible) ++visibleRows;
+
+  auto rows = content.removeFromBottom((visibleRows * rowHeight) + (std::max(0, visibleRows - 1) * rowGap));
+  if (foot.primary) {
+    drawActionRow(g, *foot.primary, state.primary, rows.removeFromTop(rowHeight), primaryColour);
+    rows.removeFromTop(rowGap);
+  }
+  if (foot.secondary) {
+    drawActionRow(g, *foot.secondary, state.secondary, rows.removeFromTop(rowHeight), secondaryColour);
+    rows.removeFromTop(rowGap);
+  }
+  if (foot.hold && foot.hold->visible) {
+    drawActionRow(g, *foot.hold, state.hold, rows.removeFromTop(rowHeight), holdColour);
+  }
+}
+
+void MainComponent::drawActionRow(juce::Graphics& g, const FootAction& action, bool active, juce::Rectangle<float> bounds, juce::Colour activeColour) {
+  g.setColour(active ? activeColour.withAlpha(0.24f) : panelStrongColour().withAlpha(0.76f));
+  g.fillRoundedRectangle(bounds, 16.0f);
+  g.setColour(active ? activeColour.withAlpha(0.78f) : borderColour().withAlpha(0.55f));
+  g.drawRoundedRectangle(bounds, 16.0f, 1.0f);
+
+  auto inner = bounds.reduced(22.0f, 0.0f);
+  auto ccArea = inner.removeFromRight(ui::actionCcColumnWidth());
+  auto labelArea = inner.withTrimmedRight(10.0f);
+
+  g.setColour(active ? textColour() : juce::Colour(0xffd4d4d8));
+  g.setFont(bodyFont(25.0f, juce::Font::bold));
+  g.drawFittedText(toJuce(action.label), labelArea.toNearestInt(), juce::Justification::centredLeft, 1, 0.62f);
+
+  g.setColour(textColour());
+  g.setFont(bodyFont(17.0f, juce::Font::bold));
+  g.drawFittedText(ccLabel(action), ccArea.toNearestInt(), juce::Justification::centredRight, 1, 0.70f);
+}
+
+void MainComponent::drawCoarseTuner(juce::Graphics& g, juce::Rectangle<float>& body, const std::optional<NoteInfo>& note, int cents, int absCents) {
+  auto bars = body.removeFromTop(176.0f).reduced(120.0f, 18.0f);
+  const int activeIndex = juce::jlimit(0, 9, static_cast<int>(std::round(((juce::jlimit(-50, 50, cents) + 50.0) / 100.0) * 9.0)));
+  for (int i = 0; i < 10; ++i) {
+    auto bar = bars.removeFromLeft(bars.getWidth() / static_cast<float>(10 - i)).reduced(5.0f, 0.0f);
+    const bool centre = i == 4 || i == 5;
+    const bool active = note && (absCents <= inTuneCents ? centre : i == activeIndex);
+    g.setColour(active ? (absCents <= inTuneCents ? greenColour() : textColour()) : juce::Colour(0xff333337));
+    g.fillRoundedRectangle(bar, 3.0f);
+  }
+}
+
+void MainComponent::drawStrobeTuner(juce::Graphics& g, juce::Rectangle<float>& body, const std::optional<NoteInfo>& note, int cents, int absCents) {
+  auto region = body.removeFromTop(250.0f).reduced(42.0f, 8.0f);
+  auto labels = region.removeFromTop(34.0f);
+  g.setFont(bodyFont(17.0f, juce::Font::bold));
+  g.setColour(note && cents < -inTuneCents ? redGlowColour() : mutedColour().withAlpha(0.45f));
+  g.drawText("FLAT", labels.removeFromLeft(160.0f), juce::Justification::centredLeft);
+  g.setColour(note && cents > inTuneCents ? redGlowColour() : mutedColour().withAlpha(0.45f));
+  g.drawText("SHARP", labels.removeFromRight(160.0f), juce::Justification::centredRight);
+  g.setColour(note && absCents <= inTuneCents ? greenColour() : mutedColour());
+  g.drawText(note && absCents <= inTuneCents ? "LOCK" : "STROBE", labels, juce::Justification::centred);
+
+  auto strip = region.reduced(0.0f, 12.0f);
+  g.setColour(juce::Colour(0xff050607));
+  g.fillRoundedRectangle(strip, 8.0f);
+  g.setColour((note && absCents <= inTuneCents ? greenColour() : redColour()).withAlpha(0.34f));
+  g.drawRoundedRectangle(strip, 8.0f, 1.4f);
+
+  const float spacing = 56.0f;
+  const float segmentWidth = 24.0f;
+  const int clampedCents = juce::jlimit(-50, 50, cents);
+  const double speed = note && absCents > inTuneCents ? juce::jlimit(90.0, 820.0, static_cast<double>(std::abs(clampedCents)) * 18.0) : 0.0;
+  const float phase = speed > 0.0 ? static_cast<float>(std::fmod((nowMs() / 1000.0) * speed, static_cast<double>(spacing))) : 0.0f;
+  const float offset = clampedCents > 0 ? phase : -phase;
+  const auto strobeColour = note && absCents <= inTuneCents ? greenColour().brighter(0.25f) : juce::Colour(0xff18d8ff);
+
+  for (float y = strip.getY() + 14.0f; y < strip.getBottom() - 12.0f; y += 30.0f) {
+    const float rowOffset = std::fmod(y, 60.0f) > 20.0f ? spacing * 0.5f : 0.0f;
+    for (float x = strip.getX() - spacing * 2.0f + offset + rowOffset; x < strip.getRight() + spacing; x += spacing) {
+      auto block = juce::Rectangle<float>(x, y, segmentWidth, 18.0f).getIntersection(strip);
+      g.setColour(strobeColour.withAlpha(note ? 0.84f : 0.18f));
+      g.fillRoundedRectangle(block, 3.0f);
+    }
+  }
+
+  const float centerX = strip.getCentreX();
+  g.setColour((note && absCents <= inTuneCents ? greenColour() : textColour()).withAlpha(0.74f));
+  g.fillRect(juce::Rectangle<float>(centerX - 2.0f, strip.getY() + 10.0f, 4.0f, strip.getHeight() - 20.0f));
+}
+
+void MainComponent::drawMonoTunerFocus(juce::Graphics& g, juce::Rectangle<float>& body, const TunerState& state, const juce::String& emptyText) {
+  const auto note = state.note;
+  const juce::String label = note ? toJuce(note->label) : "--";
+  const int cents = note ? note->cents : 0;
+  const int absCents = note ? note->absCents : 999;
+
+  auto meter = body.removeFromTop(132.0f).reduced(72.0f, 22.0f);
+  const float centerX = meter.getCentreX();
+  const float needleX = centerX + juce::jlimit(-50.0f, 50.0f, static_cast<float>(cents)) * (meter.getWidth() / 100.0f);
+  g.setColour(juce::Colour(0xff303035));
+  g.fillRoundedRectangle(meter.withHeight(6.0f).withCentre({centerX, meter.getCentreY()}), 3.0f);
+  g.setColour(greenColour().withAlpha(0.34f));
+  g.fillRoundedRectangle(centerX - 58.0f, meter.getCentreY() - 42.0f, 116.0f, 84.0f, 10.0f);
+  g.setColour(absCents <= inTuneCents ? greenColour().brighter() : redGlowColour());
+  g.fillRoundedRectangle(needleX - 3.0f, meter.getCentreY() - 54.0f, 6.0f, 108.0f, 3.0f);
+
+  auto notes = body.removeFromTop(178.0f);
+  g.setColour(juce::Colour(0xff8f8f96));
+  g.setFont(displayFont(44.0f));
+  g.drawText(tunerNeighborName(label, -1), notes.removeFromLeft(260.0f), juce::Justification::centredLeft);
+  g.drawText(tunerNeighborName(label, 1), notes.removeFromRight(260.0f), juce::Justification::centredRight);
+  g.setColour(note && absCents <= inTuneCents ? greenColour().brighter(0.2f) : textColour());
+  g.setFont(displayFont(124.0f, juce::Font::bold));
+  g.drawText(label, notes, juce::Justification::centred);
+
+  g.setColour(mutedColour());
+  g.setFont(bodyFont(18.0f, juce::Font::bold));
+  const auto freqText = note ? juce::String(state.frequency, 1) + " Hz -> alvo " + juce::String(note->targetFrequency, 1) + " Hz" : emptyText;
+  g.drawText(freqText, body.removeFromTop(34.0f), juce::Justification::centred);
+}
+
+void MainComponent::drawPolyTuner(juce::Graphics& g, juce::Rectangle<float>& body) {
+  if (polyTunerState_.fallbackMono && polyTunerState_.mono.note) {
+    drawMonoTunerFocus(g, body, polyTunerState_.mono, "sem sinal");
+    return;
+  }
+
+  std::vector<PolyStringState> lanes = polyTunerState_.strings;
+  if (lanes.empty()) {
+    for (const auto& string : stringsForProfile(TuningProfile::GuitarStandard)) {
+      PolyStringState lane;
+      lane.string = string;
+      lanes.push_back(lane);
+    }
+  }
+
+  const int columns = static_cast<int>(lanes.size());
+  const float directionLabelWidth = juce::jmin(body.getWidth(), static_cast<float>(columns) * 128.0f + 260.0f);
+  constexpr float polyContentHeight = 416.0f;
+  body.removeFromTop(juce::jmin(96.0f, juce::jmax(0.0f, (body.getHeight() - polyContentHeight) * 0.42f)));
+
+  auto caption = body.removeFromTop(42.0f).reduced(70.0f, 0.0f);
+  caption = caption.withX(caption.getCentreX() - directionLabelWidth * 0.5f).withWidth(directionLabelWidth);
+  g.setFont(bodyFont(16.0f, juce::Font::bold));
+  g.setColour(redGlowColour().withAlpha(0.78f));
+  g.drawText("SHARP", caption.removeFromTop(20.0f), juce::Justification::centredRight);
+  g.setColour(mutedColour());
+  g.drawText(profileLabel(polyTunerState_.profile), caption, juce::Justification::centred);
+
+  auto matrix = body.removeFromTop(juce::jmin(330.0f, body.getHeight() - 44.0f)).reduced(116.0f, 6.0f);
+  auto matrixLabel = matrix.removeFromBottom(58.0f);
+  auto grid = matrix.reduced(8.0f, 4.0f);
+  const int rows = ui::polyMatrixRows();
+  const int centerRow = ui::polyMatrixCenterRow();
+  const float compactWidth = juce::jmin(grid.getWidth(), static_cast<float>(columns) * 128.0f);
+  grid = grid.withX(grid.getCentreX() - (compactWidth * 0.5f)).withWidth(compactWidth);
+  const float cellW = columns > 0 ? grid.getWidth() / static_cast<float>(columns) : grid.getWidth();
+  const float cellH = rows > 0 ? grid.getHeight() / static_cast<float>(rows) : grid.getHeight();
+  const float ledSize = juce::jlimit(18.0f, 31.0f, juce::jmin(cellW * 0.34f, cellH * 0.72f));
+  const float ledCorner = juce::jmin(5.0f, ledSize * 0.20f);
+
+  auto ledBounds = [&](int column, int row) {
+    const float x = grid.getX() + (static_cast<float>(column) + 0.5f) * cellW;
+    const float y = grid.getY() + (static_cast<float>(row) + 0.5f) * cellH;
+    return juce::Rectangle<float>(x - ledSize * 0.5f, y - ledSize * 0.5f, ledSize, ledSize);
+  };
+
+  auto matrixFrame = grid.expanded(cellW * 0.12f, cellH * 0.18f);
+  g.setColour(juce::Colour(0xff050506));
+  g.fillRoundedRectangle(matrixFrame, 10.0f);
+  g.setColour(juce::Colour(0xff1e1e22));
+  g.drawRoundedRectangle(matrixFrame, 10.0f, 1.0f);
+
+  for (int column = 0; column < columns; ++column) {
+    for (int row = 0; row < rows; ++row) {
+      const bool isCenter = row == centerRow;
+      auto led = ledBounds(column, row);
+      g.setColour(isCenter ? greenColour().withAlpha(0.14f) : juce::Colour(0xff222226));
+      g.fillRoundedRectangle(led, ledCorner);
+    }
+  }
+
+  for (int index = 0; index < columns; ++index) {
+    const auto& lane = lanes[static_cast<std::size_t>(index)];
+    if (lane.active) {
+      const int activeRow = ui::polyMatrixRowForCents(lane.cents);
+      auto led = ledBounds(index, activeRow);
+      const auto activeColour = lane.inTune ? greenColour().brighter(0.2f) : redGlowColour();
+      g.setColour(activeColour.withAlpha(0.22f));
+      g.fillRoundedRectangle(led.expanded(7.0f), ledCorner + 4.0f);
+      g.setColour(activeColour);
+      g.fillRoundedRectangle(led, ledCorner);
+      g.setColour(textColour().withAlpha(0.18f));
+      g.drawRoundedRectangle(led.reduced(2.0f), ledCorner, 1.0f);
+    }
+
+    const float labelX = grid.getX() + (static_cast<float>(index) + 0.5f) * cellW;
+    auto label = matrixLabel.withX(labelX - cellW * 0.5f).withWidth(cellW);
+    g.setFont(displayFont(28.0f, juce::Font::bold));
+    g.setColour(lane.active ? textColour() : mutedColour().withAlpha(0.36f));
+    g.drawText(toJuce(lane.string.label), label, juce::Justification::centred);
+  }
+
+  auto bottomLabels = body.removeFromTop(44.0f).reduced(70.0f, 0.0f);
+  bottomLabels = bottomLabels.withX(bottomLabels.getCentreX() - directionLabelWidth * 0.5f).withWidth(directionLabelWidth);
+  g.setFont(bodyFont(16.0f, juce::Font::bold));
+  g.setColour(redGlowColour().withAlpha(0.78f));
+  g.drawText("FLAT", bottomLabels.removeFromTop(20.0f), juce::Justification::centredLeft);
+  g.setColour(polyTunerState_.activeStringCount > 0 ? mutedColour() : amberColour());
+  g.drawText(polyTunerState_.activeStringCount > 0 ? "STRUM" : "WAIT", bottomLabels, juce::Justification::centred);
+}
+
+void MainComponent::drawTunerOverlay(juce::Graphics& g) {
+  auto overlay = getLocalBounds().withTrimmedTop(topbarHeight).toFloat();
+  g.setColour(juce::Colour(0xf7050505));
+  g.fillRect(overlay);
+
+  auto panel = overlay.reduced(44.0f, 32.0f);
+  g.setColour(juce::Colour(0xff08080a));
+  g.fillRoundedRectangle(panel, 8.0f);
+  g.setColour(redColour().withAlpha(0.34f));
+  g.drawRoundedRectangle(panel, 8.0f, 1.2f);
+
+  auto header = panel.removeFromTop(94.0f);
+  g.setColour(juce::Colour(0xff050506));
+  g.fillRect(header);
+  g.setColour(textColour());
+  g.setFont(displayFont(34.0f, juce::Font::bold));
+  g.drawText(tunerModeTitle(tunerType_), header.reduced(34.0f, 0.0f), juce::Justification::centredLeft);
+  g.setColour(greenColour());
+  g.setFont(bodyFont(15.0f, juce::Font::bold));
+  g.drawText("MUTE ABLETON: CC66 CH1 ON", header.reduced(34.0f, 0.0f), juce::Justification::centredRight);
+
+  auto footer = panel.removeFromBottom(74.0f);
+  g.setColour(juce::Colour(0xff111113));
+  g.fillRect(footer);
+
+  auto body = panel.reduced(54.0f, 28.0f);
+  const auto state = tunerState_;
+  const auto note = state.note;
+  const int cents = note ? note->cents : 0;
+  const int absCents = note ? note->absCents : 999;
+
+  if (tunerType_ == "poly") {
+    drawPolyTuner(g, body);
+  } else {
+    if (tunerType_ == "coarse") {
+      drawCoarseTuner(g, body, note, cents, absCents);
+    } else {
+      drawStrobeTuner(g, body, note, cents, absCents);
+    }
+    drawMonoTunerFocus(g, body, state, "sem sinal");
+  }
+
+  juce::String centsText;
+  if (tunerType_ == "poly") {
+    if (polyTunerState_.fallbackMono && polyTunerState_.mono.note) {
+      const auto monoNote = polyTunerState_.mono.note;
+      centsText = monoNote->absCents <= inTuneCents ? "FOCUS: " + toJuce(monoNote->label) + " OK" : "FOCUS: " + toJuce(monoNote->label) + " " + juce::String(monoNote->cents) + " cents";
+    } else if (polyTunerState_.activeStringCount > 0) {
+      centsText = juce::String(polyTunerState_.activeStringCount) + " strings | " + profileLabel(polyTunerState_.profile);
+    } else {
+      centsText = "sem sinal";
+    }
+  } else {
+    centsText = !note ? "sem sinal" : absCents <= inTuneCents ? "no centro" : juce::String(cents) + " cents";
+  }
+
+  g.setColour(textColour());
+  g.setFont(bodyFont(22.0f, juce::Font::bold));
+  auto footerInner = footer.reduced(30.0f, 0.0f);
+  auto rightFooter = footerInner.removeFromRight(560.0f);
+  const auto audioPeak = audioInputPeak_.load();
+  const auto peakPercent = juce::jlimit(0, 100, static_cast<int>(std::round(audioPeak * 100.0f)));
+  const auto analysisRate = tunerAnalysisSampleRateHz(audioSampleRate_);
+  const auto sampleRateText = std::abs(analysisRate - audioSampleRate_) > 1.0
+    ? juce::String(audioSampleRate_ / 1000.0, 1) + "k->" + juce::String(analysisRate / 1000.0, 1) + "k"
+    : juce::String(audioSampleRate_ / 1000.0, 1) + "k";
+  const auto audioText = ui::shouldShowAudioLevel(audioPeak) ? "Audio " + juce::String(peakPercent) + "% / " + sampleRateText : "Audio sem nivel / " + sampleRateText;
+  g.drawFittedText(centsText, footerInner.toNearestInt(), juce::Justification::centredLeft, 1, 0.72f);
+  g.setColour(mutedColour());
+  g.drawFittedText(audioText + " | Mode " + tunerModeTitle(tunerType_) + " | mute por CC66 CH1", rightFooter.toNearestInt(), juce::Justification::centredRight, 1, 0.72f);
+}
+
+void MainComponent::timerCallback() {
+  const double now = nowMs();
+  pollAbletonBridge();
+  updateTunerFromAudio();
+
+  if (!midiInput_ && now - lastMidiConnectAttemptMs_ > 2500.0) {
+    lastMidiConnectAttemptMs_ = now;
+    connectMidi(true);
+  }
+
+  if ((manualPulseRunning_ || abletonPlaying_) && now - lastPulseMs_ >= beatMs()) {
+    triggerTempoPulse();
+  }
+
+  const bool pulseStillVisible = ui::tapPulseLevel(now - pulseStartMs_) > 0.0;
+  if (tunerEnabled_.load()) {
+    if (tunerType_ == "strobe" || now - lastTunerRepaintMs_ >= staticTunerRepaintMs) {
+      lastTunerRepaintMs_ = now;
+      repaint();
+    }
+  } else if (pulseStillVisible) {
+    repaint(tapCardBounds_.expanded(10.0f).toNearestInt());
+  }
+}
+
+void MainComponent::handleIncomingMidiMessage(juce::MidiInput*, const juce::MidiMessage& message) {
+  if (!message.isController()) {
+    return;
+  }
+
+  const int cc = message.getControllerNumber();
+  const int channel = message.getChannel();
+  const int value = message.getControllerValue();
+  juce::Component::SafePointer<MainComponent> safe(this);
+  juce::MessageManager::callAsync([safe, cc, channel, value] {
+    if (safe != nullptr) {
+      safe->processControlChange(cc, channel, value);
+    }
+  });
+}
+
+void MainComponent::audioDeviceIOCallbackWithContext(const float* const* inputChannelData,
+                                                     int numInputChannels,
+                                                     float* const* outputChannelData,
+                                                     int numOutputChannels,
+                                                     int numSamples,
+                                                     const juce::AudioIODeviceCallbackContext&) {
+  for (int channel = 0; channel < numOutputChannels; ++channel) {
+    if (outputChannelData[channel] != nullptr) {
+      std::fill(outputChannelData[channel], outputChannelData[channel] + numSamples, 0.0f);
+    }
+  }
+
+  if (!tunerEnabled_.load() || numInputChannels <= 0 || inputChannelData == nullptr) {
+    return;
+  }
+
+  std::unique_lock lock(audioMutex_, std::try_to_lock);
+  if (!lock.owns_lock()) {
+    return;
+  }
+
+  const int inputChannel = selectTunerInputChannelIndex(inputChannelData, numInputChannels, numSamples, tunerPreferredInputChannelIndex());
+  if (inputChannel < 0 || inputChannelData[inputChannel] == nullptr) {
+    return;
+  }
+
+  const float* input = inputChannelData[inputChannel];
+  float framePeak = 0.0f;
+  for (int i = 0; i < numSamples; ++i) {
+    framePeak = std::max(framePeak, std::abs(input[i]));
+  }
+
+  const float analysisGain = tunerAnalysisGainForPeak(framePeak);
+  for (int i = 0; i < numSamples; ++i) {
+    const float sample = juce::jlimit(-1.0f, 1.0f, input[i] * analysisGain);
+    audioAnalysisBuffer_[static_cast<std::size_t>(audioWritePosition_)] = sample;
+    audioWritePosition_ = (audioWritePosition_ + 1) % static_cast<int>(audioAnalysisBuffer_.size());
+    if (audioWritePosition_ == 0) {
+      audioBufferFilled_ = true;
+    }
+  }
+
+  const float previousPeak = audioInputPeak_.load();
+  audioInputPeak_.store(std::max(framePeak, previousPeak * 0.86f));
+}
+
+void MainComponent::audioDeviceAboutToStart(juce::AudioIODevice* device) {
+  if (device != nullptr) {
+    audioSampleRate_ = device->getCurrentSampleRate();
+  }
+  audioInputPeak_.store(0.0f);
+}
+
+void MainComponent::audioDeviceStopped() {
+  audioInputPeak_.store(0.0f);
+}
+
+double MainComponent::clampBpm(double value) {
+  return std::max(30.0, std::min(300.0, value));
+}
+
+double MainComponent::beatMs() const {
+  return 60000.0 / clampBpm(currentBpm_);
+}
+
+juce::String MainComponent::ccLabel(const FootAction& action) const {
+  if (action.target.cc <= 0) {
+    return "interno";
+  }
+  return "CC" + juce::String(action.target.cc) + " CH" + juce::String(action.target.channel);
+}
+
+} // namespace stomper

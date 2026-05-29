@@ -1,0 +1,112 @@
+#include "UiConfig.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace stomper::ui {
+namespace {
+
+constexpr double pi = 3.14159265358979323846;
+constexpr int polyRows = 7;
+constexpr int polyCenter = polyRows / 2;
+constexpr int polyDeadbandCents = 5;
+constexpr int polyCentsPerRow = 10;
+constexpr double polyFocusDelay = 320.0;
+constexpr double polyFallbackCandidateGapMs = 800.0;
+constexpr double polyFocusHoldMs = 2000.0;
+
+} // namespace
+
+int targetFrameRateHz() {
+  return 144;
+}
+
+double tapPulseDurationMs() {
+  return 560.0;
+}
+
+double tapPulseLevel(double ageMs) {
+  if (ageMs < 0.0 || ageMs > tapPulseDurationMs()) {
+    return 0.0;
+  }
+
+  const double progress = std::clamp(ageMs / tapPulseDurationMs(), 0.0, 1.0);
+  const double swell = std::sin(progress * pi);
+  const double tail = 1.0 - (0.34 * progress);
+  return std::clamp(swell * tail, 0.0, 1.0);
+}
+
+float actionCcColumnWidth() {
+  return 122.0f;
+}
+
+std::uint32_t actionColourForCc(int cc) {
+  switch (cc) {
+    case 46: return 0xff38bdf8;
+    case 47: return 0xff60a5fa;
+    case 48: return 0xff2dd4bf;
+    case 49: return 0xfff59e0b;
+    case 50: return 0xff818cf8;
+    case 51: return 0xff22d3ee;
+    case 52: return 0xff84cc16;
+    case 53: return 0xffa78bfa;
+    case 54: return 0xff67e8f9;
+    case 55: return 0xff34d399;
+    case 56: return 0xfffb923c;
+    case 57: return 0xffff6b35;
+    case 58: return 0xffc084fc;
+    case 59: return 0xffbef264;
+    case 62: return 0xff14b8a6;
+    case 63: return 0xfff472b6;
+    case 64: return 0xff7dd3fc;
+    case 65: return 0xff4ade80;
+    case 66: return 0xffff2e3a;
+    case 0: return 0xfffacc15;
+    default: return 0xffe11d2e;
+  }
+}
+
+bool shouldShowTunerTypeSelector(bool tunerEnabled) {
+  return tunerEnabled;
+}
+
+int polyMatrixRows() {
+  return polyRows;
+}
+
+int polyMatrixCenterRow() {
+  return polyCenter;
+}
+
+int polyMatrixRowForCents(int cents) {
+  const int absoluteCents = std::abs(cents);
+  if (absoluteCents <= polyDeadbandCents) {
+    return polyCenter;
+  }
+
+  const int rowDistance = 1 + ((absoluteCents - polyDeadbandCents - 1) / polyCentsPerRow);
+  const int direction = cents > 0 ? -1 : 1;
+  return std::clamp(polyCenter + (direction * rowDistance), 0, polyRows - 1);
+}
+
+bool shouldShowPolyFocus(bool fallbackMono, int activeStringCount, double stableMs) {
+  return fallbackMono && activeStringCount > 0 && stableMs >= polyFocusDelay;
+}
+
+bool shouldKeepPolyFallbackCandidate(bool hasCandidate, double missingMs) {
+  return hasCandidate && missingMs >= 0.0 && missingMs <= polyFallbackCandidateGapMs;
+}
+
+bool shouldHoldPolyFocus(bool hasHeldFocus, double ageMs) {
+  return hasHeldFocus && ageMs >= 0.0 && ageMs <= polyFocusHoldMs;
+}
+
+bool shouldShowAudioLevel(float peak) {
+  return std::isfinite(peak) && peak >= 0.02f;
+}
+
+bool shouldAnalyzeTunerInput(float rawPeak) {
+  return shouldShowAudioLevel(rawPeak);
+}
+
+} // namespace stomper::ui
