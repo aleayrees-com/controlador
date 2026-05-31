@@ -1,6 +1,8 @@
 #pragma once
 
 #include <cstdint>
+#include <string>
+#include <string_view>
 
 namespace stomper::ui {
 
@@ -9,6 +11,7 @@ double tapPulseDurationMs();
 double tapPulseLevel(double ageMs);
 float actionCcColumnWidth();
 std::uint32_t actionColourForCc(int cc);
+std::string topBarSubtitleText(std::string_view fallbackSubtitle, std::string_view abletonContext);
 bool shouldShowTunerTypeSelector(bool tunerEnabled);
 int polyMatrixRows();
 int polyMatrixCenterRow();

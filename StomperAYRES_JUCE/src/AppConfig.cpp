@@ -75,7 +75,7 @@ const std::vector<int>& displayOrder() {
 
 const std::vector<FootConfig>& footConfigs() {
   static const std::vector<FootConfig> configs{
-    {1, "Amp / Drive", action("Clean base", 46), action("OD1", 56), action("Amp Hold", 60, 1, false), false},
+    {1, "Drive / Amp", action("Overdrive 1", 46), action("Amp Channel", 56), action("Amp Hold", 60, 1, false), false},
     {2, "Amp Mode", action("Rhythm amp", 47), action("Lead amp", 57), action("Solo Hold", 61, 1, false), false},
     {3, "Trem / Chorus", action("Tremolo", 48), action("Chorus / FX", 55), action("FX Hold", 62), false},
     {4, "Tap Tempo", action("Tap", 49, 2), std::nullopt, std::nullopt, true},

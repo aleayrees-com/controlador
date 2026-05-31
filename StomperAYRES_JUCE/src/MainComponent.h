@@ -103,6 +103,7 @@ private:
   std::unique_ptr<juce::MidiInput> midiInput_;
   juce::String midiStatus_{"sem entrada"};
   juce::String abletonStatus_{"Ableton off"};
+  juce::String abletonContext_;
   juce::String subtitle_{"Nenhuma entrada MIDI encontrada"};
   juce::String lastMidiMessage_;
 

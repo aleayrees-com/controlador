@@ -82,6 +82,14 @@ std::uint32_t actionColourForCc(int cc) {
   }
 }
 
+std::string topBarSubtitleText(std::string_view fallbackSubtitle, std::string_view abletonContext) {
+  if (!abletonContext.empty()) {
+    return std::string(abletonContext);
+  }
+
+  return std::string(fallbackSubtitle);
+}
+
 bool shouldShowTunerTypeSelector(bool tunerEnabled) {
   return tunerEnabled;
 }

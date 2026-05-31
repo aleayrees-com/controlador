@@ -357,7 +357,7 @@ void MainComponent::connectMidi(bool quiet) {
 
 void MainComponent::processControlChange(int cc, int channel, int value) {
   lastMidiMessage_ = "CC" + juce::String(cc) + " CH" + juce::String(channel) + " " + juce::String(value);
-  subtitle_ = "Ultimo MIDI: " + lastMidiMessage_;
+  midiStatus_ = lastMidiMessage_;
 
   if (cc == 49 && channel == 2 && tapTempo_.handleControlValue(value, static_cast<std::int64_t>(nowMs()))) {
     currentBpm_ = tapTempo_.bpm();
@@ -491,9 +491,9 @@ void MainComponent::applyAbletonState(const AbletonState& state) {
   currentBpm_ = clampBpm(state.tempo);
   abletonPlaying_ = state.isPlaying;
   abletonStatus_ = juce::String(state.isPlaying ? "PLAY " : "STOP ") + juce::String(static_cast<int>(std::round(currentBpm_))) + " BPM";
-  subtitle_ = "Ableton: " + toJuce(state.selectedTrackName.empty() ? std::string("sem track") : state.selectedTrackName);
+  abletonContext_ = "Ableton: " + toJuce(state.selectedTrackName.empty() ? std::string("sem track") : state.selectedTrackName);
   if (!state.selectedSceneName.empty()) {
-    subtitle_ += " / " + toJuce(state.selectedSceneName);
+    abletonContext_ += " / " + toJuce(state.selectedSceneName);
   }
   if (abletonPlaying_) {
     triggerTempoPulse();
@@ -712,7 +712,8 @@ void MainComponent::drawTopBar(juce::Graphics& g, juce::Rectangle<int> bounds) {
   g.drawFittedText("StomperAYRES Foot Display", brand.removeFromTop(38), juce::Justification::centredLeft, 1, 0.72f);
   g.setColour(mutedColour());
   g.setFont(bodyFont(13.5f, juce::Font::bold));
-  g.drawFittedText(subtitle_, brand.toNearestInt(), juce::Justification::centredLeft, 1, 0.72f);
+  const auto displaySubtitle = toJuce(ui::topBarSubtitleText(subtitle_.toStdString(), abletonContext_.toStdString()));
+  g.drawFittedText(displaySubtitle, brand.toNearestInt(), juce::Justification::centredLeft, 1, 0.72f);
 
   if (!status.isEmpty()) {
     g.setColour(panelColour());

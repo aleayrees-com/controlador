@@ -389,8 +389,11 @@ void testFootMap() {
   require(order.size() == 8, "display order should contain eight foots");
   require(order[0] == 5 && order[3] == 8 && order[4] == 1 && order[7] == 4, "display order should be 5 6 7 8 / 1 2 3 4");
 
-  const auto clean = stomper::findAction(46, 1);
-  require(clean && clean->footNumber == 1 && clean->action.label == "Clean base", "CC46 CH1 should be Clean base on foot 1");
+  const auto overdrive1 = stomper::findAction(46, 1);
+  require(overdrive1 && overdrive1->footNumber == 1 && overdrive1->action.label == "Overdrive 1", "CC46 CH1 should be Overdrive 1 on foot 1");
+
+  const auto ampChannel = stomper::findAction(56, 1);
+  require(ampChannel && ampChannel->footNumber == 1 && ampChannel->action.label == "Amp Channel", "CC56 CH1 should remain the foot 1 double-click amp channel");
 
   const auto tap = stomper::findAction(49, 2);
   require(tap && tap->footNumber == 4 && tap->action.label == "Tap", "CC49 CH2 should be Tap on foot 4");
@@ -715,6 +718,10 @@ void testUiRules() {
   require(stomper::ui::actionColourForCc(50) != stomper::ui::actionColourForCc(51), "Delay and Reverb should have distinct active colours");
   require(stomper::ui::actionColourForCc(49) != stomper::ui::actionColourForCc(66), "Tap and Tuner should not share active colours");
   require(stomper::ui::actionColourForCc(0) == 0xfffacc15, "internal action should use amber");
+  require(stomper::ui::topBarSubtitleText("Ultimo MIDI: CC46 CH1 127", "Ableton: Guitar / Chorus") == "Ableton: Guitar / Chorus",
+          "Ableton track/scene context should not be overwritten by transient MIDI messages");
+  require(stomper::ui::topBarSubtitleText("Conectado: StomperAYRES", "") == "Conectado: StomperAYRES",
+          "top bar should fall back to the normal subtitle when Ableton has not reported context");
   require(!stomper::ui::shouldShowTunerTypeSelector(false), "tuner mode selector should be hidden outside tuner mode");
   require(stomper::ui::shouldShowTunerTypeSelector(true), "tuner mode selector should appear inside tuner mode");
   require(stomper::ui::polyMatrixRows() == 7, "poly matrix should use seven LED rows");
