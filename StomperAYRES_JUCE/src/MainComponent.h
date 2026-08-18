@@ -4,6 +4,7 @@
 
 #include "AbletonBridgePacket.h"
 #include "AppConfig.h"
+#include "AudioInputDiagnostics.h"
 #include "TapTempo.h"
 #include "TunerCore.h"
 #include "UiConfig.h"
@@ -12,6 +13,7 @@
 #include <atomic>
 #include <memory>
 #include <mutex>
+#include <vector>
 
 namespace stomper {
 
@@ -56,14 +58,24 @@ private:
   void connectMidi(bool quiet);
   void processControlChange(int cc, int channel, int value);
   void setTunerEnabled(bool enabled);
-  void startTunerAudio();
+  bool startTunerAudio();
   void stopTunerAudio();
+  void refreshTunerInputDevices();
+  void loadTunerAudioInputPreference();
+  void saveTunerAudioInputPreference() const;
+  void resetAudioInputProbe();
+  void writeAudioInputDiagnosticTick(double now);
   void pollAbletonBridge();
   void applyAbletonState(const AbletonState& state);
+  void applyAbletonTunerState(const AbletonTunerState& state);
+  void applyAbletonDevicesState(const AbletonDevicesState& state);
+  bool usingAbletonTuner(double now) const;
   void triggerTempoPulse();
   void updateTunerFromAudio();
   void updateTunerVisualSmoothing(double now);
   void resetTunerVisualSmoothing();
+  void loadPedalboardState();
+  void savePedalboardState() const;
   void styleControls();
 
   void drawTopBar(juce::Graphics& g, juce::Rectangle<int> bounds);
@@ -73,7 +85,7 @@ private:
   void drawCoarseTuner(juce::Graphics& g, juce::Rectangle<float>& body, const std::optional<NoteInfo>& note, float visualCents, int absCents);
   void drawStrobeTuner(juce::Graphics& g, juce::Rectangle<float>& body, const std::optional<NoteInfo>& note, float visualCents, int absCents);
   void drawMonoTunerFocus(juce::Graphics& g, juce::Rectangle<float>& body, const TunerState& state, const juce::String& emptyText, float visualCents);
-  void drawPolyTuner(juce::Graphics& g, juce::Rectangle<float>& body);
+  void drawPolyTuner(juce::Graphics& g, juce::Rectangle<float>& body, const PolyTunerState& state);
 
   void timerCallback() override;
   void handleIncomingMidiMessage(juce::MidiInput* source, const juce::MidiMessage& message) override;
@@ -99,6 +111,7 @@ private:
   juce::TextButton fullscreenButton_{"Tela cheia"};
   juce::TextButton resetButton_{"Reset"};
   juce::ComboBox tunerTypeBox_;
+  juce::ComboBox tunerInputBox_;
 
   std::unique_ptr<juce::MidiInput> midiInput_;
   juce::String midiStatus_{"sem entrada"};
@@ -112,19 +125,29 @@ private:
   bool abletonPlaying_ = false;
   bool manualPulseRunning_ = false;
   double currentBpm_ = 120.0;
+  double lastAbletonTempoMs_ = -10000.0;
   double lastPulseMs_ = 0.0;
   double pulseStartMs_ = -1000.0;
+  double tapActionPulseStartMs_ = -1000.0;
   double lastMidiConnectAttemptMs_ = 0.0;
   juce::Rectangle<float> tapCardBounds_;
 
   std::atomic_bool tunerEnabled_{false};
   bool audioDeviceRunning_ = false;
   juce::String tunerType_{"poly"};
+  juce::String selectedTunerInputName_;
+  juce::String abletonTunerSourceName_;
+  std::vector<juce::String> tunerInputDeviceNames_;
   TunerState tunerState_;
   TunerState heldTunerState_;
   PolyTunerState polyTunerState_;
   PolyTunerState heldPolyTunerState_;
   PolyTunerState heldPolyFocusState_;
+  bool localTunerHasCurrentPitch_ = false;
+  AbletonTunerPriorityState abletonTunerPriority_;
+  TunerState abletonTunerState_;
+  PolyTunerState abletonPolyTunerState_;
+  float abletonTunerLevel_ = 0.0f;
   double heldTunerStateAtMs_ = -1000.0;
   double heldPolyTunerStateAtMs_ = -1000.0;
   double heldPolyFocusStateAtMs_ = -1000.0;
@@ -135,6 +158,7 @@ private:
   double lastTunerVisualMs_ = 0.0;
   float visualTunerCents_ = 0.0f;
   int visualTunerMidi_ = -1;
+  bool displayUsesAbletonTuner_ = false;
   std::array<float, 7> visualPolyCents_{};
   std::array<float, 7> visualPolyActivity_{};
   std::array<int, 7> visualPolyMidi_{{-1, -1, -1, -1, -1, -1, -1}};
@@ -142,6 +166,18 @@ private:
   double lastTunerRepaintMs_ = 0.0;
   double audioSampleRate_ = 48000.0;
   std::atomic<float> audioInputPeak_{0.0f};
+  std::atomic<int> audioInputChannelPreference_{-1};
+  double lastAudioDiagnosticLogMs_ = -1000.0;
+  juce::String audioDiagnosticDeviceName_;
+  juce::String audioDiagnosticDeviceType_;
+  int audioDiagnosticBufferSize_ = 0;
+  std::atomic<int> audioProbeInputChannels_{0};
+  std::atomic<int> audioProbeCallbackSamples_{0};
+  std::atomic<int> audioProbeSelectedChannel_{-1};
+  std::atomic<float> audioProbeAnalysisGain_{1.0f};
+  std::atomic_bool audioProbeBufferFilled_{false};
+  std::array<std::atomic<float>, audioDiagnosticMaxChannels> audioProbeChannelPeaks_{};
+  std::array<std::atomic<float>, audioDiagnosticMaxChannels> audioProbeChannelRms_{};
 
   juce::AudioDeviceManager audioDeviceManager_;
   std::mutex audioMutex_;

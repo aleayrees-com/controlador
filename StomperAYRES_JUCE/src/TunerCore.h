@@ -97,6 +97,11 @@ int selectTunerInputChannelIndex(const float* const* inputChannelData, int numIn
 float tunerAnalysisGainForPeak(float peak);
 std::optional<PitchInfo> detectPitch(const float* buffer, int bufferSize, double sampleRate, const TunerOptions& options = {});
 TunerState getTunerState(const float* buffer, int bufferSize, double sampleRate, const TunerOptions& options = {});
+TunerState getStableMonoTunerState(const float* buffer,
+                                   int bufferSize,
+                                   double sampleRate,
+                                   const TunerOptions& monoOptions = {},
+                                   const PolyTunerOptions& polyOptions = {});
 PolyTunerState getPolyTunerState(const float* buffer,
                                  int bufferSize,
                                  double sampleRate,

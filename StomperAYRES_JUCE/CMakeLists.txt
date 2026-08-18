@@ -20,6 +20,7 @@ FetchContent_MakeAvailable(JUCE)
 set(STOMPER_CORE_SOURCES
   src/AbletonBridgePacket.cpp
   src/AppConfig.cpp
+  src/AudioInputDiagnostics.cpp
   src/TapTempo.cpp
   src/TunerCore.cpp
   src/UiConfig.cpp
@@ -71,5 +72,34 @@ add_executable(StomperAYRESCoreTests
 target_include_directories(StomperAYRESCoreTests PRIVATE src)
 target_compile_definitions(StomperAYRESCoreTests PRIVATE
   STOMPER_TEST_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures"
+  JUCE_USE_MP3AUDIOFORMAT=1
+  JUCE_USE_CURL=0
+  JUCE_WEB_BROWSER=0
+)
+target_link_libraries(StomperAYRESCoreTests PRIVATE
+  juce::juce_audio_formats
+  juce::juce_recommended_config_flags
 )
 add_test(NAME StomperAYRESCoreTests COMMAND StomperAYRESCoreTests)
+
+juce_add_console_app(StomperAYRESAudioProbe
+  PRODUCT_NAME "StomperAYRES Audio Probe"
+  COMPANY_NAME "StomperAYRES"
+  VERSION "0.1.0"
+)
+
+target_sources(StomperAYRESAudioProbe PRIVATE
+  tools/AudioInputProbe.cpp
+  src/AppConfig.cpp
+)
+
+target_include_directories(StomperAYRESAudioProbe PRIVATE src)
+target_compile_definitions(StomperAYRESAudioProbe PRIVATE
+  JUCE_WEB_BROWSER=0
+  JUCE_USE_CURL=0
+)
+target_link_libraries(StomperAYRESAudioProbe PRIVATE
+  juce::juce_audio_devices
+  juce::juce_recommended_config_flags
+)
+juce_generate_juce_header(StomperAYRESAudioProbe)

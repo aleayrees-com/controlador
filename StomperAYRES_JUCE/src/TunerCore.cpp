@@ -328,7 +328,13 @@ bool collapseToMonoString(PolyTunerState& state, const TunerState& mono) {
     return false;
   }
 
-  bool matched = false;
+  const bool matched = std::any_of(state.strings.begin(), state.strings.end(), [&](const PolyStringState& stringState) {
+    return stringState.string.midi == mono.note->midi;
+  });
+  if (!matched) {
+    return false;
+  }
+
   for (auto& stringState : state.strings) {
     const bool isMonoString = stringState.string.midi == mono.note->midi;
     stringState.active = isMonoString;
@@ -338,11 +344,6 @@ bool collapseToMonoString(PolyTunerState& state, const TunerState& mono) {
     stringState.absCents = isMonoString ? mono.note->absCents : 0;
     stringState.direction = isMonoString ? mono.note->direction : "center";
     stringState.inTune = isMonoString && mono.note->inTune;
-    matched = matched || isMonoString;
-  }
-
-  if (!matched) {
-    return false;
   }
 
   state.activeStringCount = 1;
@@ -537,7 +538,7 @@ float tunerAnalysisGainForPeak(float peak) {
   }
 
   constexpr float targetPeak = 0.18f;
-  constexpr float maxGain = 18.0f;
+  constexpr float maxGain = 64.0f;
   if (peak >= targetPeak) {
     return 1.0f;
   }
@@ -576,6 +577,19 @@ TunerState getTunerState(const float* buffer, int bufferSize, double sampleRate,
   state.rms = pitch->rms;
   state.note = frequencyToNote(pitch->frequency, options.concertA);
   return state;
+}
+
+TunerState getStableMonoTunerState(const float* buffer,
+                                   int bufferSize,
+                                   double sampleRate,
+                                   const TunerOptions& monoOptions,
+                                   const PolyTunerOptions& polyOptions) {
+  const auto poly = getPolyTunerState(buffer, bufferSize, sampleRate, monoOptions, polyOptions);
+  if (poly.fallbackMono && poly.mono.active && poly.mono.note) {
+    return poly.mono;
+  }
+
+  return getTunerState(buffer, bufferSize, sampleRate, monoOptions);
 }
 
 PolyTunerState getPolyTunerState(const float* buffer,
@@ -622,10 +636,11 @@ PolyTunerState getPolyTunerState(const float* buffer,
     && mono.note
     && (mono.confidence >= monoFallbackConfidenceThreshold || monoMatchesActiveString);
   if ((singleDominant || harmonicSingle || laneSingle) && trustworthyMono) {
-    state.mono = mono;
-    state.fallbackMono = true;
-    state.active = true;
-    collapseToMonoString(state, mono);
+    if (collapseToMonoString(state, mono)) {
+      state.mono = mono;
+      state.fallbackMono = true;
+      state.active = true;
+    }
   } else if (analysis.activeCount >= 2 && analysis.activeCount <= 3) {
     double secondConfidence = 0.0;
     const auto* strongestString = strongestActiveString(state.strings, secondConfidence);
@@ -635,31 +650,37 @@ PolyTunerState getPolyTunerState(const float* buffer,
       ? laneFallbackMaxMatchedSecondConfidence
       : lowStringResonance ? resonanceFallbackMaxSecondConfidence : laneFallbackMaxSecondConfidence;
     if (isMonoLowStringHarmonicResonance(mono, state.strings, secondConfidence)) {
-      state.mono = mono;
-      state.fallbackMono = true;
-      state.active = true;
-      collapseToMonoString(state, mono);
+      if (collapseToMonoString(state, mono)) {
+        state.mono = mono;
+        state.fallbackMono = true;
+        state.active = true;
+      }
     } else if (strongestString != nullptr
         && strongestString->confidence >= laneFallbackMinConfidence
         && secondConfidence <= maxSecondConfidence) {
-      state.mono = stateFromPolyString(*strongestString, monoOptions.concertA, rms);
-      state.fallbackMono = state.mono.active && state.mono.note.has_value();
-      state.active = state.active || state.fallbackMono;
-      collapseToMonoString(state, state.mono);
+      const auto fallback = stateFromPolyString(*strongestString, monoOptions.concertA, rms);
+      if (collapseToMonoString(state, fallback)) {
+        state.mono = fallback;
+        state.fallbackMono = true;
+        state.active = true;
+      }
     }
   } else if (analysis.activeCount >= 4 && analysis.activeCount <= 6) {
     double secondConfidence = 0.0;
     const auto* strongestString = strongestActiveString(state.strings, secondConfidence);
     if (isMonoLowStringHarmonicResonance(mono, state.strings, secondConfidence)) {
-      state.mono = mono;
-      state.fallbackMono = true;
-      state.active = true;
-      collapseToMonoString(state, mono);
+      if (collapseToMonoString(state, mono)) {
+        state.mono = mono;
+        state.fallbackMono = true;
+        state.active = true;
+      }
     } else if (isLowStringHarmonicResonance(strongestString, state.strings, secondConfidence)) {
-      state.mono = stateFromPolyString(*strongestString, monoOptions.concertA, rms);
-      state.fallbackMono = state.mono.active && state.mono.note.has_value();
-      state.active = state.active || state.fallbackMono;
-      collapseToMonoString(state, state.mono);
+      const auto fallback = stateFromPolyString(*strongestString, monoOptions.concertA, rms);
+      if (collapseToMonoString(state, fallback)) {
+        state.mono = fallback;
+        state.fallbackMono = true;
+        state.active = true;
+      }
     }
   }
 

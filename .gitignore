@@ -4,6 +4,7 @@
 
 /*
 !/.gitignore
+!/README.md
 !/StomperAYRES_JUCE/
 !/StomperAYRES_JUCE/**
 !/dist/

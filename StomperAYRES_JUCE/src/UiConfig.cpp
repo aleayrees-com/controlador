@@ -14,9 +14,15 @@ constexpr int polyCentsPerRow = 10;
 constexpr double polyFocusDelay = 320.0;
 constexpr double polyFallbackCandidateGapMs = 800.0;
 constexpr double polyFocusHoldMs = 2000.0;
+constexpr double polyMatrixHoldMsValue = 720.0;
 constexpr double tunerVisualCentsResponseMs = 112.0;
 constexpr double polyVisualCentsResponseMs = 142.0;
 constexpr double polyVisualActivityResponseMs = 96.0;
+constexpr double abletonTempoClockHoldMsValue = 6000.0;
+constexpr double abletonTunerHoldMsValue = 650.0;
+constexpr float audioLevelDisplayPeak = 0.02f;
+constexpr float tunerStartPeak = 0.0006f;
+constexpr float tunerContinuePeak = 0.0003f;
 
 float visualLerp(float current, float target, double elapsedMs, double responseMs) {
   if (!std::isfinite(current)) {
@@ -50,6 +56,29 @@ double tapPulseLevel(double ageMs) {
   const double swell = std::sin(progress * pi);
   const double tail = 1.0 - (0.34 * progress);
   return std::clamp(swell * tail, 0.0, 1.0);
+}
+
+double abletonTempoClockHoldMs() {
+  return abletonTempoClockHoldMsValue;
+}
+
+double abletonTunerHoldMs() {
+  return abletonTunerHoldMsValue;
+}
+
+bool shouldRunTapPulseClock(bool manualPulseRunning, double lastAbletonTempoMs, double nowMs) {
+  (void)manualPulseRunning;
+  if (!std::isfinite(lastAbletonTempoMs) || !std::isfinite(nowMs)) {
+    return false;
+  }
+  const double ageMs = nowMs - lastAbletonTempoMs;
+  return ageMs >= 0.0 && ageMs <= abletonTempoClockHoldMs();
+}
+
+bool shouldPulseTapActionRow(double lastTapCcMs, double nowMs) {
+  (void)lastTapCcMs;
+  (void)nowMs;
+  return false;
 }
 
 float actionCcColumnWidth() {
@@ -155,11 +184,46 @@ bool shouldHoldPolyFocus(bool hasHeldFocus, double ageMs) {
 }
 
 bool shouldShowAudioLevel(float peak) {
-  return std::isfinite(peak) && peak >= 0.02f;
+  return std::isfinite(peak) && peak >= audioLevelDisplayPeak;
 }
 
 bool shouldAnalyzeTunerInput(float rawPeak) {
-  return shouldShowAudioLevel(rawPeak);
+  return std::isfinite(rawPeak) && rawPeak >= tunerStartPeak;
+}
+
+bool shouldAnalyzeTunerInput(float rawPeak, bool hasRecentTunerSignal) {
+  return std::isfinite(rawPeak) && rawPeak >= (hasRecentTunerSignal ? tunerContinuePeak : tunerStartPeak);
+}
+
+TunerInputStatus tunerInputStatus(bool deviceRunning,
+                                  int selectedChannel,
+                                  bool bufferFilled,
+                                  float rawPeak,
+                                  bool hasStablePitch) {
+  if (!deviceRunning) {
+    return TunerInputStatus::OpenFailed;
+  }
+  if (selectedChannel < 0 || !bufferFilled || !shouldAnalyzeTunerInput(rawPeak)) {
+    return TunerInputStatus::OpenQuiet;
+  }
+  if (hasStablePitch) {
+    return TunerInputStatus::NoteDetected;
+  }
+  return TunerInputStatus::AudioNoStablePitch;
+}
+
+std::string_view tunerInputStatusCode(TunerInputStatus status) {
+  switch (status) {
+    case TunerInputStatus::OpenFailed: return "open-failed";
+    case TunerInputStatus::OpenQuiet: return "open-quiet";
+    case TunerInputStatus::AudioNoStablePitch: return "audio-no-pitch";
+    case TunerInputStatus::NoteDetected: return "note-detected";
+  }
+  return "open-failed";
+}
+
+double polyMatrixHoldMs() {
+  return polyMatrixHoldMsValue;
 }
 
 } // namespace stomper::ui
