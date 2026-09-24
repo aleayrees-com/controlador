@@ -1,0 +1,24 @@
+PADS WORSHIP PLAYER - SAIDA DE AUDIO E REAPER
+
+No menu SAIDA DE AUDIO, escolha a placa ou o driver desejado. Abra o menu de
+novo para atualizar a lista depois de conectar uma interface USB.
+
+1. Se REAPER e player puderem compartilhar a placa:
+   Escolha uma saida "Placa" no player. Ela usa o modo compartilhado do Windows.
+   No REAPER, selecione WASAPI em modo compartilhado para a mesma placa.
+
+2. Se o REAPER precisa continuar usando o ASIO da placa:
+   Instale o componente opcional "ReaRoute ASIO driver" no instalador do REAPER.
+   Abra o REAPER primeiro. No player, escolha "REAPER - ReaRoute ASIO".
+   Em uma pista do REAPER, escolha entrada estereo ReaRoute 1/2, arme a pista
+   e ligue o monitoramento de entrada. O audio do player sai pelo master do
+   REAPER, usando a placa que o REAPER ja abriu.
+
+3. Drivers ASIO de placas tambem aparecem no menu. Um driver que aceita apenas
+   um aplicativo de cada vez nao podera ser aberto diretamente pelo player
+   enquanto o REAPER o estiver usando. Nesse caso, use ReaRoute ou um modo
+   compartilhado. Se um driver nao responder, o player mostra o erro depois
+   de cinco segundos e permite selecionar outra saida sem bloquear a janela.
+
+Guia oficial do REAPER, secao "Using REAPER with Other Applications and Devices":
+https://www.reaper.fm/userguide.php

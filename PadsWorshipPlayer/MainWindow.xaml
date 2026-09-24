@@ -1,0 +1,50 @@
+<Window x:Class="PadsWorshipPlayer.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Pads Worship Player" Width="1120" Height="760" MinWidth="900" MinHeight="620"
+        WindowStartupLocation="CenterScreen" Background="#0E1017">
+    <Grid Margin="26">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="96"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="44"/>
+        </Grid.RowDefinitions>
+        <Grid Grid.Row="0" Margin="0,0,0,14">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="290"/>
+                <ColumnDefinition Width="130"/>
+                <ColumnDefinition Width="150"/>
+            </Grid.ColumnDefinitions>
+            <StackPanel VerticalAlignment="Center">
+                <TextBlock Text="PADS WORSHIP" FontSize="27" FontWeight="Bold" Foreground="#F1EDFF"/>
+                <TextBlock Text="Quatro camadas · faders independentes · loop contínuo"
+                           FontSize="13" Foreground="#AEB8D0" Margin="0,5,0,0"/>
+            </StackPanel>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="4,0">
+                <TextBlock Text="SAÍDA DE ÁUDIO" Foreground="#AEB8D0" FontSize="11"
+                           FontWeight="Bold" Margin="2,0,0,6"/>
+                <ComboBox x:Name="OutputSelector" Height="40" Padding="8"
+                          VerticalContentAlignment="Center" Background="#222637" Foreground="#F1EDFF"
+                          BorderBrush="#454B62" SelectionChanged="OutputSelector_OnSelectionChanged"
+                          DropDownOpened="OutputSelector_OnDropDownOpened"
+                          ToolTip="Abra para atualizar as saídas conectadas"/>
+            </StackPanel>
+            <Button x:Name="StopAllButton" Grid.Column="2" Content="PARAR TUDO"
+                    Height="40" Margin="5,20" VerticalAlignment="Center"
+                    Background="#672D51" Foreground="#FFFFFF" BorderThickness="0"
+                    FontSize="12" FontWeight="Bold" Click="StopAllButton_OnClick"/>
+            <StackPanel Grid.Column="3" VerticalAlignment="Center">
+                <TextBlock Text="TOM GLOBAL" Foreground="#AEB8D0" FontSize="11"
+                           FontWeight="Bold" Margin="2,0,0,6"/>
+                <ComboBox x:Name="ToneSelector" Height="40" Padding="8"
+                          VerticalContentAlignment="Center" Background="#222637" Foreground="#F1EDFF"
+                          BorderBrush="#454B62" SelectionChanged="ToneSelector_OnSelectionChanged"/>
+            </StackPanel>
+        </Grid>
+        <Border Grid.Row="0" VerticalAlignment="Bottom" Height="2" Background="#322A4B"/>
+        <UniformGrid x:Name="ChannelGrid" Grid.Row="1" Columns="4" Margin="-6,10,-6,10"/>
+        <TextBlock x:Name="StatusText" Grid.Row="2" Foreground="#8D99B4" FontSize="12"
+                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+    </Grid>
+</Window>
