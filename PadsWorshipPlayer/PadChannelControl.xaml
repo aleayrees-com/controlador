@@ -20,6 +20,7 @@
             <Slider x:Name="VolumeFader" Grid.Row="2" Minimum="0" Maximum="1" Value="0.75"
                     Orientation="Vertical" HorizontalAlignment="Center" VerticalAlignment="Stretch"
                     Width="48" IsSnapToTickEnabled="False" IsMoveToPointEnabled="True"
+                    PreviewMouseWheel="VolumeFader_OnPreviewMouseWheel"
                     Foreground="#9A78FF"/>
             <TextBlock x:Name="VolumeText" Grid.Row="3" Foreground="#AEB8D0"
                        HorizontalAlignment="Center" VerticalAlignment="Center"/>

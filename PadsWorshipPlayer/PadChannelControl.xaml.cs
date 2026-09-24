@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 
 namespace PadsWorshipPlayer;
 
@@ -54,6 +55,12 @@ public partial class PadChannelControl : UserControl
     {
         UpdateVolumeText();
         VolumeChanged?.Invoke(VolumeFader.Value);
+    }
+
+    private void VolumeFader_OnPreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        VolumeFader.Value = Math.Clamp(VolumeFader.Value + e.Delta / 120d * 0.05, 0, 1);
+        e.Handled = true;
     }
 
     private void UpdateVolumeText() => VolumeText.Text = $"{VolumeFader.Value:P0}";

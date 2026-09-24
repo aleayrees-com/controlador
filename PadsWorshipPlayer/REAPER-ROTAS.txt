@@ -2,6 +2,10 @@ PADS WORSHIP PLAYER - SAIDA DE AUDIO E REAPER
 
 No menu SAIDA DE AUDIO, escolha a placa ou o driver desejado. Abra o menu de
 novo para atualizar a lista depois de conectar uma interface USB.
+Gire a roda do mouse sobre um fader para ajustar a camada em passos de 5%.
+O volume e o mudo do Windows afetam a saida padrao normalmente. Nas saidas
+ASIO e em outra placa escolhida no player, o volume da saida padrao do Windows
+tambem controla o ganho geral do player, sem alterar as posicoes dos faders.
 
 1. Se REAPER e player puderem compartilhar a placa:
    Escolha uma saida "Placa" no player. Ela usa o modo compartilhado do Windows.

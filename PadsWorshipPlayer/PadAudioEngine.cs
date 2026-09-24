@@ -8,6 +8,8 @@ internal sealed class PadAudioEngine : IDisposable
 {
     private readonly LoopingPadChannel[] _channels;
     private readonly MixingSampleProvider _mixer;
+    private readonly MasterGainSampleProvider _masterGain;
+    private WindowsMasterVolumeFollower? _volumeFollower;
     private WasapiPlayer? _windowsOutput;
     private AsioDevice? _asioOutput;
     private bool _disposed;
@@ -17,6 +19,7 @@ internal sealed class PadAudioEngine : IDisposable
     {
         _channels = Enumerable.Range(0, 4).Select(_ => new LoopingPadChannel(sampleRate)).ToArray();
         _mixer = new MixingSampleProvider(_channels) { ReadFully = true };
+        _masterGain = new MasterGainSampleProvider(_mixer);
     }
 
     public event Action<string>? Faulted;
@@ -41,8 +44,10 @@ internal sealed class PadAudioEngine : IDisposable
             engine._windowsOutput = new WasapiPlayerBuilder()
                 .WithDevice(endpoint).WithSharedMode().WithEventSync().WithLatency(100).Build();
             engine._windowsOutput.PlaybackStopped += (_, result) => engine.ReportFault(result.Exception);
-            engine._windowsOutput.Init(engine._mixer.ToWaveProvider());
+            engine._windowsOutput.Init(engine._masterGain.ToWaveProvider());
             engine._windowsOutput.Play();
+            if (choice.Id != AudioOutputChoice.DefaultId)
+                engine._volumeFollower = new WindowsMasterVolumeFollower(choice, engine._masterGain.SetGain);
             return engine;
         }
         catch
@@ -71,11 +76,12 @@ internal sealed class PadAudioEngine : IDisposable
             asio.Stopped += (_, result) => engine.ReportFault(result.Exception);
             asio.InitPlayback(new AsioPlaybackOptions
             {
-                Source = engine._mixer.ToWaveProvider(),
+                Source = engine._masterGain.ToWaveProvider(),
                 OutputChannels = [0, 1],
                 AutoStopOnEndOfStream = false
             });
             asio.Start();
+            engine._volumeFollower = new WindowsMasterVolumeFollower(choice, engine._masterGain.SetGain);
             return engine;
         }
         catch
@@ -104,6 +110,7 @@ internal sealed class PadAudioEngine : IDisposable
         if (_disposed)
             return;
         _disposed = true;
+        _volumeFollower?.Dispose();
         _windowsOutput?.Stop();
         _asioOutput?.Stop();
         _windowsOutput?.Dispose();
