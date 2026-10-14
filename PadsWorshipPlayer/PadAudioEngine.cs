@@ -92,6 +92,8 @@ internal sealed class PadAudioEngine : IDisposable
     }
 
     public void Load(int index, string? path, double position = 0) => _channels[index].Load(path, position);
+    public Task TransitionToAsync(int index, string? path, double seconds) =>
+        _channels[index].TransitionToAsync(path, seconds);
     public void Start(int index) => _channels[index].Start();
     public void FadeOut(int index) => _channels[index].FadeOut();
     public void SetVolume(int index, double volume) => _channels[index].SetVolume(volume);

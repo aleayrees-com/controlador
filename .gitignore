@@ -8,6 +8,8 @@
 !/StomperAYRES_JUCE/**
 !/PadsWorshipPlayer/
 !/PadsWorshipPlayer/**
+!/PadsWorshipVST3/
+!/PadsWorshipVST3/**
 !/dist/
 /dist/**
 !/dist/StomperAYRES-Foot-Display-Native.exe
@@ -17,7 +19,11 @@
 /PadsWorshipPlayer/dist/
 /PadsWorshipPlayer/bin/
 /PadsWorshipPlayer/obj/
+/PadsWorshipPlayer/Tests/bin/
+/PadsWorshipPlayer/Tests/obj/
 /PadsWorshipPlayer/.tools/
+/PadsWorshipVST3/build/
+/PadsWorshipVST3/dist/
 
 # Build outputs and dependency folders
 /StomperAYRES_JUCE/build/

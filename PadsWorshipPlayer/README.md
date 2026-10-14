@@ -6,12 +6,17 @@ Aplicativo Windows independente para tocar quatro camadas de pads MP3.
 Controles:
 - Quatro canais com volume individual e controles independentes de tocar/parar.
 - Seletor de tom global que troca o MP3 de cada canal para o tom escolhido.
+- A troca de tom ou tipo durante a reprodução mantém o pad atual até o novo
+  estar pronto e então faz crossfade de 1 a 10 segundos (padrão: 3 segundos).
+- O tom novo entra a partir da região sustentada, no segundo 10.
 - O botão PARAR TUDO baixa todas as camadas em fade-out de 3 segundos.
 - Tom global, pad selecionado e volume de cada canal são salvos no perfil local;
   ao abrir novamente, tudo começa parado.
 - Cada pad toca desde o início uma vez; ao chegar ao fim, volta ao segundo 10
   e repete do segundo 10 até o final, sem repetir a introdução baixa.
 - Os quatro canais podem tocar sobrepostos.
+
+Os pads foram criados por Kamilla Berg.
 
 Biblioteca:
 - Copie a pasta `Pads` ao lado do executável.

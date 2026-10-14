@@ -26,6 +26,7 @@ internal sealed class AudioEngineHost : IDisposable
     public bool IsAudible => _engine?.IsAudible == true;
     public string? FaultMessage => _engine?.FaultMessage;
     public Task WhenClosed => _closedCompletion.Task;
+    public string? InitialPath(int index) => _requests[index].FilePath;
 
     public static Task<AudioEngineHost> OpenAsync(AudioOutputChoice output, ChannelAudioRequest[] requests)
     {
@@ -81,6 +82,8 @@ internal sealed class AudioEngineHost : IDisposable
     }
 
     public void Load(int index, string? path, double position = 0) => _engine!.Load(index, path, position);
+    public Task TransitionToAsync(int index, string? path, double seconds) =>
+        _engine!.TransitionToAsync(index, path, seconds);
     public void Start(int index) => _engine!.Start(index);
     public void FadeOut(int index) => _engine!.FadeOut(index);
     public void SetVolume(int index, double volume) => _engine!.SetVolume(index, volume);

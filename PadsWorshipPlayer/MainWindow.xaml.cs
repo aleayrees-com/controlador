@@ -22,6 +22,8 @@ public partial class MainWindow : Window
     private int _playRequestGeneration;
     private int _toneIndex;
     private int _outputIndex;
+    private int _toneChangeVersion;
+    private double _transitionSeconds = 3;
 
     public MainWindow()
     {
@@ -31,6 +33,10 @@ public partial class MainWindow : Window
         _library = PadLibrary.Scan(FindPadDirectory());
         _outputs = AudioOutputChoice.Discover();
         _toneIndex = Math.Clamp(savedSettings.ToneIndex, 0, PadLibrary.AllTones.Length - 1);
+        _transitionSeconds = double.IsFinite(savedSettings.TransitionSeconds)
+            ? Math.Clamp(savedSettings.TransitionSeconds, 1, 10) : 3;
+        TransitionSlider.Value = _transitionSeconds;
+        TransitionText.Text = $"TRANSIÇÃO · {_transitionSeconds:0} s";
         _outputIndex = FindOutputIndex(savedSettings.OutputId);
         ToneSelector.ItemsSource = PadLibrary.AllTones.Select(tone => tone.Label).ToArray();
         OutputSelector.ItemsSource = _outputs.Select(output => output.Label).ToArray();
@@ -58,7 +64,7 @@ public partial class MainWindow : Window
         control.SetFamilies(_library.Families.Select(family => family.Name), familyIndex);
         control.SetVolume(volume);
         ChannelGrid.Children.Add(control);
-        control.FamilyChanged += selected => ChangeFamily(channelIndex, selected);
+        control.FamilyChanged += selected => _ = ChangeFamilyAsync(channelIndex, selected);
         control.PlaybackToggled += shouldPlay => _ = TogglePlaybackAsync(channelIndex, shouldPlay);
         control.VolumeChanged += newVolume => SetVolume(channelIndex, newVolume);
         return new ChannelState(control, familyIndex, volume);
@@ -79,17 +85,18 @@ public partial class MainWindow : Window
         return index >= 0 ? index : 0;
     }
 
-    private void ChangeFamily(int channelIndex, int familyIndex)
+    private async Task ChangeFamilyAsync(int channelIndex, int familyIndex)
     {
         var channel = _channels[channelIndex];
         channel.FamilyIndex = familyIndex;
-        ReloadChannel(channelIndex);
+        await ReloadChannelAsync(channelIndex);
         ScheduleSettingsSave();
     }
 
     private async Task TogglePlaybackAsync(int channelIndex, bool shouldPlay)
     {
         var channel = _channels[channelIndex];
+        var channelVersion = ++channel.PlaybackRequestVersion;
         if (!shouldPlay)
         {
             channel.IsPlaying = false;
@@ -98,13 +105,18 @@ public partial class MainWindow : Window
             return;
         }
         var requestGeneration = _playRequestGeneration;
+        var openingEngine = _audioEngine is null;
         var chosenOutput = _outputs[_outputIndex];
         channel.Control.SetLoading();
         StatusText.Text = $"Abrindo {_outputs[_outputIndex].Label}...";
         try
         {
             var engine = await EnsureAudioEngineAsync();
-            if (requestGeneration != _playRequestGeneration)
+            if (openingEngine && engine.InitialPath(channelIndex) != ResolveToneFile(channel))
+                await engine.TransitionToAsync(channelIndex, ResolveToneFile(channel), _transitionSeconds);
+            await channel.PendingTransition;
+            if (requestGeneration != _playRequestGeneration ||
+                channelVersion != channel.PlaybackRequestVersion)
             {
                 channel.Control.SetPlaying(false);
                 return;
@@ -116,6 +128,8 @@ public partial class MainWindow : Window
         }
         catch (Exception error)
         {
+            if (channelVersion != channel.PlaybackRequestVersion)
+                return;
             channel.IsPlaying = false;
             channel.Control.SetPlaying(false);
             if (requestGeneration == _playRequestGeneration)
@@ -207,22 +221,19 @@ public partial class MainWindow : Window
             _openingEngine = null;
     }
 
-    private void ReloadChannel(int channelIndex)
+    private async Task ReloadChannelAsync(int channelIndex)
     {
         if (_audioEngine is null)
             return;
         var channel = _channels[channelIndex];
-        var position = channel.IsPlaying ? _audioEngine.Position(channelIndex) : 0;
         try
         {
-            _audioEngine.Load(channelIndex, ResolveToneFile(channel), position);
-            if (channel.IsPlaying)
-                _audioEngine.Start(channelIndex);
+            channel.PendingTransition = _audioEngine.TransitionToAsync(
+                channelIndex, ResolveToneFile(channel), _transitionSeconds);
+            await channel.PendingTransition;
         }
         catch (Exception error)
         {
-            channel.IsPlaying = false;
-            channel.Control.SetPlaying(false);
             StatusText.Text = $"Falha ao mudar pad ou tom: {error.Message}";
         }
     }
@@ -238,6 +249,7 @@ public partial class MainWindow : Window
         _playRequestGeneration++;
         for (var index = 0; index < _channels.Length; index++)
         {
+            _channels[index].PlaybackRequestVersion++;
             _channels[index].IsPlaying = false;
             _channels[index].Control.SetPlaying(false);
             _audioEngine?.FadeOut(index);
@@ -251,14 +263,25 @@ public partial class MainWindow : Window
         ScheduleSettingsSave();
     }
 
-    private void ToneSelector_OnSelectionChanged(object sender, SelectionChangedEventArgs e)
+    private async void ToneSelector_OnSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_channels is null || ToneSelector.SelectedIndex < 0)
             return;
         _toneIndex = ToneSelector.SelectedIndex;
-        for (var index = 0; index < _channels.Length; index++)
-            ReloadChannel(index);
+        var changeVersion = ++_toneChangeVersion;
+        await Task.WhenAll(Enumerable.Range(0, _channels.Length).Select(ReloadChannelAsync));
+        if (changeVersion != _toneChangeVersion)
+            return;
         StatusText.Text = $"Tom global: {PadLibrary.AllTones[_toneIndex].Label}";
+        ScheduleSettingsSave();
+    }
+
+    private void TransitionSlider_OnValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_channels is null)
+            return;
+        _transitionSeconds = TransitionSlider.Value;
+        TransitionText.Text = $"TRANSIÇÃO · {_transitionSeconds:0} s";
         ScheduleSettingsSave();
     }
 
@@ -384,7 +407,7 @@ public partial class MainWindow : Window
             var familyName = _library.Families.ElementAtOrDefault(channel.FamilyIndex)?.Name ?? string.Empty;
             return new SavedChannel(familyName, channel.UserVolume);
         }).ToArray();
-        var settings = new UserSettings(_toneIndex, channels, _outputs[_outputIndex].Id);
+        var settings = new UserSettings(_toneIndex, channels, _outputs[_outputIndex].Id, _transitionSeconds);
         var path = GetSettingsPath();
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         File.WriteAllText(path, JsonSerializer.Serialize(settings));
@@ -417,11 +440,13 @@ public partial class MainWindow : Window
         public int FamilyIndex { get; set; } = familyIndex;
         public double UserVolume { get; set; } = volume;
         public bool IsPlaying { get; set; }
+        public int PlaybackRequestVersion { get; set; }
+        public Task PendingTransition { get; set; } = Task.CompletedTask;
     }
 
     private sealed record SavedChannel(string FamilyName, double Volume);
-    private sealed record UserSettings(int ToneIndex, SavedChannel[] Channels, string? OutputId)
+    private sealed record UserSettings(int ToneIndex, SavedChannel[] Channels, string? OutputId, double TransitionSeconds = 3)
     {
-        public static UserSettings Default { get; } = new(0, [], AudioOutputChoice.DefaultId);
+        public static UserSettings Default { get; } = new(0, [], AudioOutputChoice.DefaultId, 3);
     }
 }
