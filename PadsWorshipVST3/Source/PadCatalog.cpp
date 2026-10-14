@@ -11,6 +11,10 @@ constexpr std::array<const char*, 12> fileStems {
     "C", "Csus", "D", "Dsus", "E", "F",
     "Fsus", "G", "Gsus", "A", "Asus", "B"
 };
+constexpr std::array<const char*, 12> toneLabels {
+    "C", "C#", "D", "D#", "E", "F",
+    "F#", "G", "G#", "A", "A#", "B"
+};
 }
 
 juce::StringArray Catalog::getToneNames()
@@ -49,7 +53,8 @@ int Catalog::toneForFile(const juce::File& file)
     if (file.getParentDirectory().getFileName().equalsIgnoreCase("Shimmer Drone"))
         stem = stem.fromLastOccurrenceOf("-", false, false).trim();
     for (int index = 0; index < static_cast<int>(fileStems.size()); ++index)
-        if (stem.equalsIgnoreCase(fileStems[static_cast<size_t>(index)]))
+        if (stem.equalsIgnoreCase(fileStems[static_cast<size_t>(index)])
+            || stem.equalsIgnoreCase(toneLabels[static_cast<size_t>(index)]))
             return index;
     return -1;
 }

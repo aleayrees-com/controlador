@@ -16,7 +16,7 @@ Controles:
   e repete do segundo 10 até o final, sem repetir a introdução baixa.
 - Os quatro canais podem tocar sobrepostos.
 
-Os pads foram criados por Kamilla Berg.
+Pads e programa de Alexandre Ayres.
 
 Biblioteca:
 - Copie a pasta `Pads` ao lado do executável.

@@ -8,10 +8,15 @@ namespace
 juce::AudioProcessorParameter* findParameter(juce::AudioPluginInstance& plugin,
     const juce::String& name)
 {
+    juce::StringArray names;
     for (auto* parameter : plugin.getParameters())
+    {
+        names.add(parameter->getName(80));
         if (parameter->getName(80) == name)
             return parameter;
-    throw std::runtime_error("Parametro ausente: " + name.toStdString());
+    }
+    throw std::runtime_error("Parametro ausente: " + name.toStdString()
+        + "; encontrados: " + names.joinIntoString(" | ").toStdString());
 }
 
 double renderEnergy(juce::AudioPluginInstance& plugin)
@@ -53,10 +58,18 @@ int main(int argc, char* argv[])
         format.findAllTypesForFile(descriptions, juce::String::fromUTF8(argv[1]));
         if (descriptions.size() != 1)
             throw std::runtime_error("Scanner retornou " + std::to_string(descriptions.size()) + " plugins; esperado 1");
+        if (descriptions[0]->manufacturerName != "ALEXANDRE AYRES")
+            throw std::runtime_error("Fabricante inesperado: "
+                + descriptions[0]->manufacturerName.toStdString());
         juce::String error;
         auto plugin = format.createInstanceFromDescription(*descriptions[0], 44100, 512, error);
         if (!plugin)
             throw std::runtime_error("Instanciacao VST3 falhou: " + error.toStdString());
+        findParameter(*plugin, juce::String::fromUTF8("Transição em segundos"));
+        const auto familyCount = findParameter(*plugin, "Pad 1")->getNumSteps();
+        if (familyCount != 12)
+            throw std::runtime_error("Catalogo informou " + std::to_string(familyCount)
+                + " tipos; esperado 12");
         plugin->prepareToPlay(44100, 512);
         auto* play = findParameter(*plugin, "Tocar 1");
         play->setValueNotifyingHost(1);
@@ -71,7 +84,7 @@ int main(int argc, char* argv[])
             throw std::runtime_error("Saida silenciosa: energia inicial=" + std::to_string(first)
                 + ", apos troca=" + std::to_string(afterChange)
                 + ", apos retorno=" + std::to_string(resumed));
-        std::cout << "OK: VST3 instanciado; som inicial=" << first
+        std::cout << "OK: ALEXANDRE AYRES, 12 tipos, acentuacao correta; som inicial=" << first
             << "; som apos troca=" << afterChange
             << "; som apos retorno=" << resumed << '\n';
         plugin->releaseResources();

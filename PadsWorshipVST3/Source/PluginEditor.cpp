@@ -25,11 +25,11 @@ void PadsWorshipEditor::configureHeader()
     title.setText("PADS WORSHIP", juce::dontSendNotification);
     title.setFont(juce::FontOptions(29.0f, juce::Font::bold));
     title.setColour(juce::Label::textColourId, juce::Colours::white);
-    subtitle.setText("Quatro camadas  ·  loop contínuo  ·  troca de tom ao vivo",
+    subtitle.setText(juce::String::fromUTF8("Quatro camadas  ·  loop contínuo  ·  troca de tom ao vivo"),
         juce::dontSendNotification);
     subtitle.setColour(juce::Label::textColourId, juce::Colour(0xffaeb8d0));
     toneLabel.setText("TOM GLOBAL", juce::dontSendNotification);
-    transitionLabel.setText("TRANSIÇÃO", juce::dontSendNotification);
+    transitionLabel.setText(juce::String::fromUTF8("TRANSIÇÃO"), juce::dontSendNotification);
     for (auto* label : { &toneLabel, &transitionLabel })
         label->setColour(juce::Label::textColourId, juce::Colour(0xffaeb8d0));
     int index = 1;
@@ -44,7 +44,7 @@ void PadsWorshipEditor::configureHeader()
         processor.parameters, "transition", transition);
     stopAll.setColour(juce::TextButton::buttonColourId, juce::Colour(0xff672d51));
     stopAll.onClick = [this] { processor.stopAll(); };
-    credit.setText("Pads criados por Kamilla Berg", juce::dontSendNotification);
+    credit.setText("PADS CRIADOS POR ALEXANDRE AYRES", juce::dontSendNotification);
     credit.setColour(juce::Label::textColourId, juce::Colour(0xff8d99b4));
     status.setColour(juce::Label::textColourId, juce::Colour(0xff8d99b4));
     const std::array<juce::Component*, 9> components {
@@ -130,7 +130,7 @@ void PadsWorshipEditor::resized()
         playButtons[static_cast<size_t>(slot)].setBounds(x + 24, 530, width - 48, 42);
     }
     status.setBounds(28, getHeight() - 48, 660, 28);
-    credit.setBounds(getWidth() - 280, getHeight() - 48, 250, 28);
+    credit.setBounds(getWidth() - 360, getHeight() - 48, 330, 28);
 }
 
 void PadsWorshipEditor::timerCallback()

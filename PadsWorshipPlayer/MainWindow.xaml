@@ -56,11 +56,11 @@
         <Grid Grid.Row="2">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*"/>
-                <ColumnDefinition Width="230"/>
+                <ColumnDefinition Width="280"/>
             </Grid.ColumnDefinitions>
             <TextBlock x:Name="StatusText" Foreground="#8D99B4" FontSize="12"
                        VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-            <TextBlock Grid.Column="1" Text="Pads criados por Kamilla Berg"
+            <TextBlock Grid.Column="1" Text="PADS CRIADOS POR ALEXANDRE AYRES"
                        Foreground="#8D99B4" FontSize="11" HorizontalAlignment="Right"
                        VerticalAlignment="Center"/>
         </Grid>

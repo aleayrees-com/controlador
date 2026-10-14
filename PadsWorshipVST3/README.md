@@ -1,6 +1,6 @@
 # Pads Worship VST3
 
-Instrumento VST3 para Windows x64. Os pads foram criados por **Kamilla Berg**.
+Instrumento VST3 para Windows x64. Pads e programa de **Alexandre Ayres**.
 
 ## Instalação no REAPER
 

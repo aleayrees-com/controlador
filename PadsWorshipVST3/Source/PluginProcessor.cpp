@@ -47,7 +47,7 @@ PadsWorshipProcessor::createLayout(const Catalog& catalog)
     layout.add(std::make_unique<juce::AudioParameterChoice>(
         juce::ParameterID { "tone", 1 }, "Tom global", Catalog::getToneNames(), 0));
     layout.add(std::make_unique<juce::AudioParameterFloat>(
-        juce::ParameterID { "transition", 1 }, "Transição em segundos",
+        juce::ParameterID { "transition", 1 }, juce::String::fromUTF8("Transição em segundos"),
         juce::NormalisableRange<float>(1.0f, 10.0f, 0.1f), 3.0f));
     auto names = catalog.getFamilyNames();
     if (names.isEmpty())
@@ -77,7 +77,7 @@ PadsWorshipProcessor::PadsWorshipProcessor()
             parameters.getRawParameterValue("gain" + juce::String(slot + 1));
     statusMessage = catalog.getFamilyCount() > 0
         ? juce::String(catalog.getFamilyCount()) + " tipos de pad carregados"
-        : "Biblioteca Pads não encontrada no pacote VST3";
+        : juce::String::fromUTF8("Biblioteca Pads não encontrada no pacote VST3");
     startTimerHz(20);
 }
 

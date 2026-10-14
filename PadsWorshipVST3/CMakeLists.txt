@@ -16,9 +16,10 @@ else()
 endif()
 
 juce_add_plugin(PadsWorshipVST3
-  COMPANY_NAME "KamillaBerg"
-  BUNDLE_ID "br.kamillaberg.padsworship"
+  COMPANY_NAME "ALEXANDRE AYRES"
+  BUNDLE_ID "br.alexandreayres.padsworship"
   PRODUCT_NAME "Pads Worship"
+  # Mantém o identificador do plugin para projetos existentes do REAPER continuarem a abrir.
   PLUGIN_MANUFACTURER_CODE KBer
   PLUGIN_CODE PdWs
   IS_SYNTH TRUE
@@ -35,6 +36,9 @@ target_sources(PadsWorshipVST3 PRIVATE
   Source/PluginEditor.cpp
   Source/PluginProcessor.cpp)
 target_include_directories(PadsWorshipVST3 PRIVATE Source)
+if(MSVC)
+  target_compile_options(PadsWorshipVST3 PRIVATE /utf-8)
+endif()
 target_compile_definitions(PadsWorshipVST3 PRIVATE
   JUCE_USE_MP3AUDIOFORMAT=1
   JUCE_VST3_CAN_REPLACE_VST2=0
@@ -56,6 +60,9 @@ if(PADS_BUILD_SMOKE)
     JUCE_MODAL_LOOPS_PERMITTED=1
     JUCE_WEB_BROWSER=0
     JUCE_USE_CURL=0)
+  if(MSVC)
+    target_compile_options(PadsWorshipSmoke PRIVATE /utf-8)
+  endif()
   target_link_libraries(PadsWorshipSmoke PRIVATE
     juce::juce_audio_utils
     juce::juce_recommended_config_flags
