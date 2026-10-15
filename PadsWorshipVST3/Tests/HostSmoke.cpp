@@ -1,4 +1,5 @@
 #include <JuceHeader.h>
+#include "DrumSmoke.h"
 #include <cmath>
 #include <iostream>
 #include <stdexcept>
@@ -53,6 +54,7 @@ int main(int argc, char* argv[])
         if (argc != 2)
             throw std::runtime_error("Bundle ausente; esperado caminho .vst3 como unico argumento");
         juce::ScopedJuceInitialiser_GUI juceInitialiser;
+        verifyDrumWorkflow();
         juce::VST3PluginFormat format;
         juce::OwnedArray<juce::PluginDescription> descriptions;
         format.findAllTypesForFile(descriptions, juce::String::fromUTF8(argv[1]));
@@ -66,6 +68,8 @@ int main(int argc, char* argv[])
         if (!plugin)
             throw std::runtime_error("Instanciacao VST3 falhou: " + error.toStdString());
         findParameter(*plugin, juce::String::fromUTF8("Transição em segundos"));
+        findParameter(*plugin, "Volume drums");
+        findParameter(*plugin, "Seguir volume notebook (ASIO)");
         const auto familyCount = findParameter(*plugin, "Pad 1")->getNumSteps();
         if (familyCount != 12)
             throw std::runtime_error("Catalogo informou " + std::to_string(familyCount)
@@ -84,7 +88,7 @@ int main(int argc, char* argv[])
             throw std::runtime_error("Saida silenciosa: energia inicial=" + std::to_string(first)
                 + ", apos troca=" + std::to_string(afterChange)
                 + ", apos retorno=" + std::to_string(resumed));
-        std::cout << "OK: ALEXANDRE AYRES, 12 tipos, acentuacao correta; som inicial=" << first
+        std::cout << "OK: ALEXANDRE AYRES, 12 tipos, kit drums e sample unico; som inicial=" << first
             << "; som apos troca=" << afterChange
             << "; som apos retorno=" << resumed << '\n';
         plugin->releaseResources();

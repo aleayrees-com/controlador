@@ -31,6 +31,10 @@ juce_add_plugin(PadsWorshipVST3
   FORMATS VST3)
 
 target_sources(PadsWorshipVST3 PRIVATE
+  Source/DrumPlayback.cpp
+  Source/DrumKeys.cpp
+  Source/DrumPanel.cpp
+  Source/DrumSampleBank.cpp
   Source/NoteInput.cpp
   Source/PadCatalog.cpp
   Source/PadLayer.cpp
@@ -55,7 +59,12 @@ juce_generate_juce_header(PadsWorshipVST3)
 option(PADS_BUILD_SMOKE "Build VST3 host smoke check" OFF)
 if(PADS_BUILD_SMOKE)
   juce_add_console_app(PadsWorshipSmoke PRODUCT_NAME "Pads Worship Smoke")
-  target_sources(PadsWorshipSmoke PRIVATE Tests/HostSmoke.cpp)
+  target_sources(PadsWorshipSmoke PRIVATE
+    Source/DrumKeys.cpp
+    Source/DrumPlayback.cpp
+    Source/DrumSampleBank.cpp
+    Tests/DrumSmoke.cpp
+    Tests/HostSmoke.cpp)
   target_compile_definitions(PadsWorshipSmoke PRIVATE
     JUCE_PLUGINHOST_VST3=1
     JUCE_MODAL_LOOPS_PERMITTED=1

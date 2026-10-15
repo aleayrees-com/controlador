@@ -49,6 +49,11 @@ PadsWorshipProcessor::createLayout(const Catalog& catalog)
     layout.add(std::make_unique<juce::AudioParameterFloat>(
         juce::ParameterID { "transition", 1 }, juce::String::fromUTF8("Transição em segundos"),
         juce::NormalisableRange<float>(1.0f, 10.0f, 0.1f), 3.0f));
+    layout.add(std::make_unique<juce::AudioParameterFloat>(
+        juce::ParameterID { "drumGain", 1 }, "Volume drums",
+        juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f), 0.8f));
+    layout.add(std::make_unique<juce::AudioParameterBool>(
+        juce::ParameterID { "followWindows", 1 }, "Seguir volume notebook (ASIO)", false));
     auto names = catalog.getFamilyNames();
     if (names.isEmpty())
         names.add("Pads ausentes");
@@ -69,12 +74,15 @@ PadsWorshipProcessor::createLayout(const Catalog& catalog)
 
 PadsWorshipProcessor::PadsWorshipProcessor()
     : AudioProcessor(BusesProperties().withOutput("Stereo", juce::AudioChannelSet::stereo(), true)),
-      parameters(*this, nullptr, "PadsState", createLayout(catalog))
+      parameters(*this, nullptr, "PadsState", createLayout(catalog)),
+      drumBank(juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
+          .getChildFile("Pads Worship").getChildFile("DrumSamples"))
 {
     readerThread.startThread();
     for (int slot = 0; slot < 4; ++slot)
         gainParameters[static_cast<size_t>(slot)] =
             parameters.getRawParameterValue("gain" + juce::String(slot + 1));
+    drumGainParameter = parameters.getRawParameterValue("drumGain");
     statusMessage = catalog.getFamilyCount() > 0
         ? juce::String(catalog.getFamilyCount()) + " tipos de pad carregados"
         : juce::String::fromUTF8("Biblioteca Pads não encontrada no pacote VST3");
@@ -95,6 +103,61 @@ juce::TimeSliceThread& PadsWorshipProcessor::getReaderThread() { return readerTh
 int PadsWorshipProcessor::getBlockSize() const { return blockSize.load(); }
 double PadsWorshipProcessor::getHostRate() const { return hostRate.load(); }
 
+DrumSample PadsWorshipProcessor::getDrumSample(int slot) const
+{
+    return drumBank.sample(slot);
+}
+
+bool PadsWorshipProcessor::assignDrumSample(int slot, const juce::File& file,
+    juce::String& error)
+{
+    if (!drumBank.assign(slot, file, error))
+        return false;
+    if (drumPlayback.load(slot, drumBank.fileFor(slot)))
+    {
+        updateHostDisplay(ChangeDetails().withNonParameterStateChanged(true));
+        return true;
+    }
+    error = "Falha ao carregar " + file.getFullPathName() + "; esperado WAV ou MP3 válido.";
+    return false;
+}
+
+bool PadsWorshipProcessor::exportDrumKit(const juce::File& zip, juce::String& error) const
+{
+    return drumBank.exportKit(zip, error);
+}
+
+bool PadsWorshipProcessor::importDrumKit(const juce::File& zip, juce::String& error)
+{
+    if (!drumBank.importKit(zip, error))
+        return false;
+    loadDrumSounds();
+    updateHostDisplay(ChangeDetails().withNonParameterStateChanged(true));
+    return true;
+}
+
+void PadsWorshipProcessor::loadDrumSounds()
+{
+    for (int slot = 0; slot < DrumSampleBank::slotCount; ++slot)
+    {
+        const auto file = drumBank.fileFor(slot);
+        if (file.existsAsFile())
+            drumPlayback.load(slot, file);
+        else
+            drumPlayback.clear(slot);
+    }
+}
+
+void PadsWorshipProcessor::triggerDrum(int slot)
+{
+    drumPlayback.trigger(slot);
+}
+
+bool PadsWorshipProcessor::isDrumPlaying(int slot) const
+{
+    return drumPlayback.isPlaying(slot);
+}
+
 juce::String PadsWorshipProcessor::getStatus() const
 {
     std::scoped_lock guard(statusMutex);
@@ -102,6 +165,11 @@ juce::String PadsWorshipProcessor::getStatus() const
 }
 
 void PadsWorshipProcessor::reportLoadError(const juce::String& message)
+{
+    reportStatus(message);
+}
+
+void PadsWorshipProcessor::reportStatus(const juce::String& message)
 {
     std::scoped_lock guard(statusMutex);
     statusMessage = message;
@@ -148,6 +216,7 @@ void PadsWorshipProcessor::timerCallback()
 {
     if (!prepared.load())
         return;
+    refreshNotebookVolume();
     if (reloadNeeded.exchange(false))
     {
         lastTone = -1;
@@ -171,8 +240,25 @@ void PadsWorshipProcessor::timerCallback()
     lastTone = tone;
 }
 
+void PadsWorshipProcessor::refreshNotebookVolume()
+{
+    if (!parameterEnabled("followWindows"))
+    {
+        notebookVolume.store(1.0f);
+        return;
+    }
+    const auto now = juce::Time::getMillisecondCounter();
+    if (now - lastVolumePoll < 250)
+        return;
+    lastVolumePoll = now;
+    const auto gain = juce::SystemAudioVolume::isMuted()
+        ? 0.0f : juce::SystemAudioVolume::getGain();
+    notebookVolume.store(juce::jlimit(0.0f, 1.0f, gain));
+}
+
 void PadsWorshipProcessor::stopAll()
 {
+    drumPlayback.stopAll();
     for (int slot = 0; slot < 4; ++slot)
         parameters.getParameter("play" + juce::String(slot + 1))->setValueNotifyingHost(0.0f);
 }
@@ -192,6 +278,9 @@ void PadsWorshipProcessor::prepareToPlay(double rate, int samplesPerBlock)
 {
     hostRate.store(rate);
     blockSize.store(samplesPerBlock);
+    notebookGainSmoother.reset(rate, 0.05);
+    notebookGainSmoother.setCurrentAndTargetValue(notebookVolume.load());
+    drumPlayback.prepare(rate, samplesPerBlock);
     prepared.store(true);
     reloadNeeded.store(true);
 }
@@ -215,6 +304,11 @@ void PadsWorshipProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
         const auto gain = gainParameters[static_cast<size_t>(slot)]->load();
         layers[static_cast<size_t>(slot)].render(buffer, buffer.getNumSamples(), gain);
     }
+    drumPlayback.render(buffer, buffer.getNumSamples(), drumGainParameter->load());
+    notebookGainSmoother.setTargetValue(notebookVolume.load());
+    const auto startGain = notebookGainSmoother.getCurrentValue();
+    const auto endGain = notebookGainSmoother.skip(buffer.getNumSamples());
+    buffer.applyGainRamp(0, buffer.getNumSamples(), startGain, endGain);
 }
 
 bool PadsWorshipProcessor::hasEditor() const { return true; }
@@ -225,7 +319,9 @@ juce::AudioProcessorEditor* PadsWorshipProcessor::createEditor()
 
 void PadsWorshipProcessor::getStateInformation(juce::MemoryBlock& data)
 {
-    if (const auto xml = parameters.copyState().createXml())
+    auto state = parameters.copyState();
+    state.addChild(drumBank.saveState(), -1, nullptr);
+    if (const auto xml = state.createXml())
         copyXmlToBinary(*xml, data);
 }
 
@@ -234,7 +330,13 @@ void PadsWorshipProcessor::setStateInformation(const void* data, int size)
     const auto xml = getXmlFromBinary(data, size);
     if (xml == nullptr)
         return;
-    parameters.replaceState(juce::ValueTree::fromXml(*xml));
+    auto state = juce::ValueTree::fromXml(*xml);
+    const auto kit = state.getChildWithName("DrumKit");
+    drumBank.restoreState(kit);
+    if (kit.isValid())
+        state.removeChild(kit, nullptr);
+    parameters.replaceState(state);
+    loadDrumSounds();
     stopAll();
     for (auto& layer : layers)
         layer.clear();

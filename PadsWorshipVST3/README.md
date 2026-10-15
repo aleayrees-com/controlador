@@ -25,6 +25,25 @@ botões TOCAR/PARAR funcionam independentemente do transporte do projeto.
 - O projeto salva tom, tipos, faders e duração do crossfade. Ao reabrir,
   os pads ficam parados.
 
+## Drum pads
+
+Abra a aba DRUM PADS. Os 12 blocos correspondem, nesta ordem, às teclas
+`1 2 3 4 5 6 7 8 9 0 - =` do computador. Clique em SOM em cada bloco para
+escolher manualmente um WAV ou MP3. Clique no bloco ou pressione sua tecla
+com a janela do VST em foco: o sample toca uma vez desde o início e o bloco
+acende. O volume geral dos drums é independente dos quatro faders de pads.
+PARAR TUDO também interrompe os samples em execução.
+
+Os samples escolhidos são copiados para a biblioteca local do plugin. O projeto
+do REAPER salva as atribuições, mas o VST3 sozinho não leva esses arquivos para
+outro computador. Use EXPORTAR KIT para criar um ZIP com apenas os sons usados;
+no outro computador, instale o VST3 e use IMPORTAR KIT.
+
+Em DirectSound e outras saídas compartilhadas, o volume do notebook já atua
+no áudio do REAPER. Se usar ASIO ou uma saída que ignore o volume do Windows,
+marque SEGUIR VOLUME DO NOTE (ASIO) para aplicar esse controle ao VST. Deixe
+desmarcado em saídas que já acompanham o Windows, evitando atenuação dupla.
+
 Os 144 MP3s ficam em Pads Worship.vst3\Contents\Resources\Pads. O bundle
 completo tem cerca de 1,8 GiB de áudio e não depende do aplicativo Windows.
 

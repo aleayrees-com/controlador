@@ -2,6 +2,8 @@
 #include <JuceHeader.h>
 #include "PadCatalog.h"
 #include "PadLayer.h"
+#include "DrumSampleBank.h"
+#include "DrumPlayback.h"
 #include <array>
 #include <atomic>
 
@@ -20,9 +22,23 @@ public:
     bool isLoadCurrent(int slot, uint64_t version) const;
     void installLoaded(int slot, uint64_t version, std::unique_ptr<PlaybackVoice> voice);
     void reportLoadError(const juce::String& message);
+    /** Shows the latest operation in the footer; e.g. reportStatus("Kit exportado"). */
+    void reportStatus(const juce::String& message);
     juce::TimeSliceThread& getReaderThread();
     int getBlockSize() const;
     double getHostRate() const;
+    /** Reads a block label; e.g. getDrumSample(0). */
+    DrumSample getDrumSample(int slot) const;
+    /** Imports one selected sound; e.g. assignDrumSample(0, kick, error). */
+    bool assignDrumSample(int slot, const juce::File& file, juce::String& error);
+    /** Creates a shareable kit with selected sounds; e.g. exportDrumKit(zip, error). */
+    bool exportDrumKit(const juce::File& zip, juce::String& error) const;
+    /** Restores a shareable kit; e.g. importDrumKit(zip, error). */
+    bool importDrumKit(const juce::File& zip, juce::String& error);
+    /** Starts a drum sample from zero; e.g. triggerDrum(0). */
+    void triggerDrum(int slot);
+    /** Reports whether a block should glow; e.g. isDrumPlaying(0). */
+    bool isDrumPlaying(int slot) const;
 
     const juce::String getName() const override;
     bool acceptsMidi() const override;
@@ -47,7 +63,10 @@ private:
     juce::TimeSliceThread readerThread { "Pads MP3 buffer" };
     juce::ThreadPool loadPool { 2 };
     std::array<Layer, 4> layers;
+    DrumSampleBank drumBank;
+    DrumPlayback drumPlayback;
     std::array<std::atomic<float>*, 4> gainParameters {};
+    std::atomic<float>* drumGainParameter = nullptr;
     std::array<std::atomic<uint64_t>, 4> loadVersions {};
     std::array<int, 4> lastFamilies { -1, -1, -1, -1 };
     std::array<bool, 4> lastPlay { false, false, false, false };
@@ -56,6 +75,9 @@ private:
     std::atomic<int> blockSize { 512 };
     std::atomic<bool> prepared { false };
     std::atomic<bool> reloadNeeded { false };
+    std::atomic<float> notebookVolume { 1.0f };
+    juce::SmoothedValue<float> notebookGainSmoother;
+    uint32_t lastVolumePoll = 0;
     mutable std::mutex statusMutex;
     juce::String statusMessage;
 
@@ -64,5 +86,7 @@ private:
     void requestLoad(int slot, int family, int tone);
     int parameterIndex(const juce::String& id) const;
     bool parameterEnabled(const juce::String& id) const;
+    void loadDrumSounds();
+    void refreshNotebookVolume();
 };
 }

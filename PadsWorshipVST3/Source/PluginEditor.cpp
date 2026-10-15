@@ -1,5 +1,6 @@
 #include "PluginEditor.h"
 #include "NoteInput.h"
+#include "DrumKeys.h"
 
 namespace pads
 {
@@ -11,11 +12,13 @@ void PadFader::mouseWheelMove(const juce::MouseEvent&,
 }
 
 PadsWorshipEditor::PadsWorshipEditor(PadsWorshipProcessor& owner)
-    : AudioProcessorEditor(&owner), processor(owner)
+    : AudioProcessorEditor(&owner), processor(owner), drumPanel(owner)
 {
     setSize(1040, 640);
+    setWantsKeyboardFocus(true);
     configureHeader();
     configureChannels();
+    setDrumView(false);
     startTimerHz(10);
 }
 
@@ -46,13 +49,57 @@ void PadsWorshipEditor::configureHeader()
     credit.setText("PADS CRIADOS POR ALEXANDRE AYRES", juce::dontSendNotification);
     credit.setColour(juce::Label::textColourId, juce::Colour(0xff8d99b4));
     status.setColour(juce::Label::textColourId, juce::Colour(0xff8d99b4));
-    const std::array<juce::Component*, 11> components {
+    padsTab.onClick = [this] { setDrumView(false); };
+    drumsTab.onClick = [this] { setDrumView(true); };
+    const std::array<juce::Component*, 13> components {
         &title, &subtitle, &toneLabel, &noteLabel, &transitionLabel,
-        &toneButton, &noteInput, &transition, &stopAll, &credit, &status
+        &toneButton, &noteInput, &transition, &stopAll, &credit, &status,
+        &padsTab, &drumsTab
     };
     for (auto* component : components)
         addAndMakeVisible(component);
     addChildComponent(toneList);
+    addChildComponent(drumPanel);
+}
+
+void PadsWorshipEditor::setDrumView(bool showDrums)
+{
+    drumView = showDrums;
+    for (int slot = 0; slot < 4; ++slot)
+    {
+        channelLabels[static_cast<size_t>(slot)].setVisible(!showDrums);
+        families[static_cast<size_t>(slot)].setVisible(!showDrums);
+        faders[static_cast<size_t>(slot)].setVisible(!showDrums);
+        playButtons[static_cast<size_t>(slot)].setVisible(!showDrums);
+    }
+    drumPanel.setVisible(showDrums);
+    if (showDrums)
+    {
+        drumPanel.toFront(false);
+        grabKeyboardFocus();
+    }
+    padsTab.setColour(juce::TextButton::buttonColourId,
+        juce::Colour(showDrums ? 0xff26333a : 0xff38275d));
+    drumsTab.setColour(juce::TextButton::buttonColourId,
+        juce::Colour(showDrums ? 0xff38275d : 0xff26333a));
+    repaint();
+}
+
+bool PadsWorshipEditor::keyPressed(const juce::KeyPress& key)
+{
+    const auto modifiers = key.getModifiers();
+    if (modifiers.isCtrlDown() || modifiers.isAltDown() || modifiers.isCommandDown())
+        return false;
+    const auto slot = drumSlotForKey(key.getTextCharacter());
+    if (slot < 0)
+        return false;
+    processor.triggerDrum(slot);
+    return true;
+}
+
+void PadsWorshipEditor::mouseDown(const juce::MouseEvent&)
+{
+    grabKeyboardFocus();
 }
 
 void PadsWorshipEditor::configureToneList()
@@ -184,6 +231,8 @@ void PadsWorshipEditor::configureChannels()
 void PadsWorshipEditor::paint(juce::Graphics& graphics)
 {
     graphics.fillAll(juce::Colour(0xff0e1017));
+    if (drumView)
+        return;
     for (int slot = 0; slot < 4; ++slot)
     {
         const auto width = (getWidth() - 48) / 4;
@@ -210,6 +259,9 @@ void PadsWorshipEditor::resized()
     transitionLabel.setBounds(800, 20, 110, 20);
     transition.setBounds(800, 45, 120, 38);
     stopAll.setBounds(928, 45, 90, 38);
+    padsTab.setBounds(26, 96, 150, 28);
+    drumsTab.setBounds(184, 96, 140, 28);
+    drumPanel.setBounds(24, 128, getWidth() - 48, getHeight() - 190);
     const auto width = (getWidth() - 48) / 4;
     for (int slot = 0; slot < 4; ++slot)
     {

@@ -1,0 +1,91 @@
+#include "DrumSmoke.h"
+#include "../Source/DrumSampleBank.h"
+#include "../Source/DrumPlayback.h"
+#include "../Source/DrumKeys.h"
+#include <cmath>
+#include <stdexcept>
+
+namespace
+{
+void createTestWav(const juce::File& file)
+{
+    juce::WavAudioFormat format;
+    std::unique_ptr<juce::OutputStream> output = file.createOutputStream();
+    const auto options = juce::AudioFormatWriterOptions()
+        .withSampleRate(44100).withNumChannels(2).withBitsPerSample(16);
+    auto writer = format.createWriterFor(output, options);
+    if (writer == nullptr)
+        throw std::runtime_error("Nao criou WAV de teste: " + file.getFullPathName().toStdString());
+    juce::AudioBuffer<float> tone(2, 4096);
+    for (int sample = 0; sample < tone.getNumSamples(); ++sample)
+        for (int channel = 0; channel < 2; ++channel)
+            tone.setSample(channel, sample, std::sin(sample * 0.06f) * 0.4f);
+    if (!writer->writeFromAudioSampleBuffer(tone, 0, tone.getNumSamples()))
+        throw std::runtime_error("Nao gravou WAV de teste: " + file.getFullPathName().toStdString());
+}
+
+double renderDrumEnergy(pads::DrumPlayback& playback, int blocks, float gain)
+{
+    juce::AudioBuffer<float> output(2, 512);
+    double energy = 0;
+    for (int block = 0; block < blocks; ++block)
+    {
+        output.clear();
+        playback.render(output, 512, gain);
+        for (int sample = 0; sample < 512; ++sample)
+            energy += std::abs(output.getSample(0, sample));
+        juce::Thread::sleep(5);
+    }
+    return energy;
+}
+
+void verifyOneShot(const juce::File& file)
+{
+    pads::DrumPlayback playback;
+    playback.prepare(44100, 512);
+    if (!playback.load(0, file))
+        throw std::runtime_error("Nao carregou sample: " + file.getFullPathName().toStdString());
+    playback.trigger(0);
+    if (renderDrumEnergy(playback, 40, 0.8f) <= 0)
+        throw std::runtime_error("Sample carregado nao produziu audio: "
+            + file.getFullPathName().toStdString());
+    playback.trigger(0);
+    if (renderDrumEnergy(playback, 4, 0.8f) <= 0)
+        throw std::runtime_error("Sample nao reiniciou: " + file.getFullPathName().toStdString());
+    playback.trigger(0);
+    if (renderDrumEnergy(playback, 4, 0.0f) != 0)
+        throw std::runtime_error("Volume zero nao silenciou: "
+            + file.getFullPathName().toStdString());
+    playback.stopAll();
+    if (renderDrumEnergy(playback, 4, 0.8f) != 0)
+        throw std::runtime_error("PARAR TUDO nao parou o sample: "
+            + file.getFullPathName().toStdString());
+}
+}
+
+void verifyDrumWorkflow()
+{
+    for (int slot = 0; slot < pads::DrumSampleBank::slotCount; ++slot)
+        if (pads::drumSlotForKey(pads::drumKeyForSlot(slot)[0]) != slot)
+            throw std::runtime_error("Mapa de tecla incorreto no bloco " + std::to_string(slot));
+    if (pads::drumSlotForKey('Q') != -1)
+        throw std::runtime_error("Tecla Q nao deve disparar drums");
+    const auto temp = juce::File::getSpecialLocation(juce::File::tempDirectory);
+    const auto folder = temp.getChildFile("PadsWorshipSmoke-" + juce::Uuid().toString());
+    folder.createDirectory();
+    const auto wav = folder.getChildFile("kick.wav");
+    createTestWav(wav);
+    pads::DrumSampleBank original(folder.getChildFile("original"));
+    juce::String error;
+    if (!original.assign(0, wav, error))
+        throw std::runtime_error(error.toStdString());
+    const auto zip = folder.getChildFile("kit.zip");
+    if (!original.exportKit(zip, error))
+        throw std::runtime_error(error.toStdString());
+    pads::DrumSampleBank imported(folder.getChildFile("imported"));
+    if (!imported.importKit(zip, error) || imported.sample(0).label != "kick")
+        throw std::runtime_error("Kit importado incorretamente: " + error.toStdString());
+    verifyOneShot(imported.fileFor(0));
+    if (folder.getParentDirectory() == temp)
+        folder.deleteRecursively();
+}

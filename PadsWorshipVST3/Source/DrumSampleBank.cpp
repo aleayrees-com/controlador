@@ -1,0 +1,182 @@
+#include "DrumSampleBank.h"
+
+namespace pads
+{
+DrumSampleBank::DrumSampleBank(juce::File directory) : folder(std::move(directory))
+{
+    folder.createDirectory();
+}
+
+bool DrumSampleBank::validName(const juce::String& fileName)
+{
+    return fileName.isNotEmpty() && fileName == juce::File(fileName).getFileName()
+        && !fileName.contains("..") && !fileName.containsChar('/')
+        && !fileName.containsChar('\\');
+}
+
+bool DrumSampleBank::assign(int slot, const juce::File& source, juce::String& error)
+{
+    if (slot < 0 || slot >= slotCount || !source.existsAsFile())
+    {
+        error = "Amostra inválida: " + source.getFullPathName() + "; esperado arquivo de áudio.";
+        return false;
+    }
+    juce::AudioFormatManager formats;
+    formats.registerBasicFormats();
+    if (formats.createReaderFor(source) == nullptr)
+    {
+        error = "Formato inválido: " + source.getFullPathName() + "; esperado WAV ou MP3.";
+        return false;
+    }
+    const auto name = juce::Uuid().toString() + source.getFileExtension().toLowerCase();
+    if (!source.copyFileTo(folder.getChildFile(name)))
+    {
+        error = "Falha ao importar: " + source.getFullPathName() + "; esperado arquivo legível.";
+        return false;
+    }
+    const juce::ScopedLock guard(sampleLock);
+    samples[static_cast<size_t>(slot)] = { name, source.getFileNameWithoutExtension() };
+    return true;
+}
+
+DrumSample DrumSampleBank::sample(int slot) const
+{
+    const juce::ScopedLock guard(sampleLock);
+    return slot >= 0 && slot < slotCount ? samples[static_cast<size_t>(slot)] : DrumSample {};
+}
+
+juce::File DrumSampleBank::fileFor(int slot) const
+{
+    const auto selected = sample(slot);
+    return validName(selected.fileName) ? folder.getChildFile(selected.fileName) : juce::File();
+}
+
+juce::ValueTree DrumSampleBank::saveState() const
+{
+    juce::ValueTree state("DrumKit");
+    for (int slot = 0; slot < slotCount; ++slot)
+    {
+        const auto selected = sample(slot);
+        if (!validName(selected.fileName))
+            continue;
+        juce::ValueTree child("Sample");
+        child.setProperty("slot", slot, nullptr);
+        child.setProperty("file", selected.fileName, nullptr);
+        child.setProperty("label", selected.label, nullptr);
+        state.addChild(child, -1, nullptr);
+    }
+    return state;
+}
+
+void DrumSampleBank::restoreState(const juce::ValueTree& saved)
+{
+    const juce::ScopedLock guard(sampleLock);
+    samples.fill({});
+    for (const auto child : saved)
+    {
+        const int slot = child.getProperty("slot", -1);
+        const auto fileName = child.getProperty("file").toString();
+        if (slot < 0 || slot >= slotCount || !validName(fileName))
+            continue;
+        if (!folder.getChildFile(fileName).existsAsFile())
+            continue;
+        samples[static_cast<size_t>(slot)] = { fileName, child.getProperty("label").toString() };
+    }
+}
+
+bool DrumSampleBank::exportKit(const juce::File& zip, juce::String& error) const
+{
+    const auto xml = saveState().createXml()->toString();
+    juce::ZipFile::Builder builder;
+    builder.addEntry(new juce::MemoryInputStream(xml.toRawUTF8(),
+        static_cast<size_t>(xml.getNumBytesAsUTF8()), true), 9, "kit.xml", juce::Time::getCurrentTime());
+    for (int slot = 0; slot < slotCount; ++slot)
+    {
+        const auto selected = sample(slot);
+        if (validName(selected.fileName))
+            builder.addFile(fileFor(slot), 5, "samples/" + selected.fileName);
+    }
+    zip.deleteFile();
+    auto stream = zip.createOutputStream();
+    if (stream != nullptr && builder.writeToStream(*stream, nullptr))
+        return true;
+    error = "Falha ao exportar " + zip.getFullPathName() + "; esperado ZIP gravável.";
+    return false;
+}
+
+bool DrumSampleBank::extractSample(juce::ZipFile& archive,
+    const juce::String& fileName, juce::String& error) const
+{
+    const auto index = archive.getIndexOfFileName("samples/" + fileName);
+    if (index < 0)
+    {
+        error = "Amostra ausente no kit: " + fileName + "; esperado samples/" + fileName;
+        return false;
+    }
+    auto input = std::unique_ptr<juce::InputStream>(archive.createStreamForEntry(index));
+    auto output = folder.getChildFile(fileName).createOutputStream();
+    const auto expected = archive.getEntry(index)->uncompressedSize;
+    if (input != nullptr && output != nullptr
+        && output->writeFromInputStream(*input, -1) == expected)
+        return true;
+    error = "Falha ao extrair " + fileName + "; esperado arquivo gravável.";
+    return false;
+}
+
+juce::ValueTree DrumSampleBank::readManifest(juce::ZipFile& archive,
+    const juce::File& zip, juce::String& error) const
+{
+    const auto manifestIndex = archive.getIndexOfFileName("kit.xml");
+    if (manifestIndex < 0)
+    {
+        error = "Kit inválido: " + zip.getFullPathName() + "; esperado kit.xml.";
+        return {};
+    }
+    auto stream = std::unique_ptr<juce::InputStream>(archive.createStreamForEntry(manifestIndex));
+    auto xml = stream != nullptr ? juce::XmlDocument::parse(stream->readEntireStreamAsString()) : nullptr;
+    if (xml == nullptr || !xml->hasTagName("DrumKit"))
+    {
+        error = "Kit inválido: " + zip.getFullPathName() + "; esperado DrumKit XML.";
+        return {};
+    }
+    return juce::ValueTree::fromXml(*xml);
+}
+
+bool DrumSampleBank::validateManifest(const juce::ValueTree& state,
+    const juce::ZipFile& archive, juce::String& error) const
+{
+    if (state.getNumChildren() > slotCount)
+    {
+        error = "Kit inválido: " + juce::String(state.getNumChildren())
+            + " sons; esperado no máximo 12.";
+        return false;
+    }
+    for (const auto child : state)
+    {
+        const int slot = child.getProperty("slot", -1);
+        const auto fileName = child.getProperty("file").toString();
+        if (!child.hasType("Sample") || slot < 0 || slot >= slotCount || !validName(fileName)
+            || archive.getIndexOfFileName("samples/" + fileName) < 0)
+        {
+            error = "Kit inválido: " + fileName + "; esperado slot 0-11 e samples/arquivo.";
+            return false;
+        }
+    }
+    return true;
+}
+
+bool DrumSampleBank::importKit(const juce::File& zip, juce::String& error)
+{
+    juce::ZipFile archive(zip);
+    const auto state = readManifest(archive, zip, error);
+    if (!state.isValid() || !validateManifest(state, archive, error))
+        return false;
+    for (const auto child : state)
+    {
+        if (!extractSample(archive, child.getProperty("file").toString(), error))
+            return false;
+    }
+    restoreState(state);
+    return true;
+}
+}
