@@ -87,6 +87,7 @@ PadsWorshipProcessor::PadsWorshipProcessor()
     statusMessage = catalog.getFamilyCount() > 0
         ? juce::String(catalog.getFamilyCount()) + " tipos de pad carregados"
         : juce::String::fromUTF8("Biblioteca Pads não encontrada no pacote VST3");
+    loadDrumSounds();
     startTimerHz(20);
 }
 
@@ -125,8 +126,13 @@ bool PadsWorshipProcessor::assignDrumSample(int slot, const juce::File& file,
 
 bool PadsWorshipProcessor::removeDrumSample(int slot)
 {
-    if (!drumBank.clear(slot))
+    juce::String error;
+    if (!drumBank.clear(slot, error))
+    {
+        if (error.isNotEmpty())
+            reportLoadError(error);
         return false;
+    }
     drumPlayback.clear(slot);
     updateHostDisplay(ChangeDetails().withNonParameterStateChanged(true));
     return true;
@@ -168,8 +174,13 @@ void PadsWorshipProcessor::triggerDrum(int slot)
 
 bool PadsWorshipProcessor::setDrumLoop(int slot, bool enabled)
 {
-    if (!drumBank.setLoop(slot, enabled))
+    juce::String error;
+    if (!drumBank.setLoop(slot, enabled, error))
+    {
+        if (error.isNotEmpty())
+            reportLoadError(error);
         return false;
+    }
     drumPlayback.stop(slot);
     updateHostDisplay(ChangeDetails().withNonParameterStateChanged(true));
     return true;
@@ -367,7 +378,9 @@ void PadsWorshipProcessor::setStateInformation(const void* data, int size)
     setDrumArmed(false);
     auto state = juce::ValueTree::fromXml(*xml);
     const auto kit = state.getChildWithName("DrumKit");
-    drumBank.restoreState(kit);
+    juce::String error;
+    if (!drumBank.restoreProjectState(kit, error))
+        reportLoadError(error);
     if (kit.isValid())
         state.removeChild(kit, nullptr);
     parameters.replaceState(state);

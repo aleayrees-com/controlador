@@ -5,6 +5,51 @@ namespace pads
 DrumSampleBank::DrumSampleBank(juce::File directory) : folder(std::move(directory))
 {
     folder.createDirectory();
+    loadLocalKit();
+}
+
+juce::File DrumSampleBank::localKitFile() const
+{
+    return folder.getChildFile("DrumKit.xml");
+}
+
+void DrumSampleBank::loadLocalKit()
+{
+    const auto file = localKitFile();
+    if (!file.existsAsFile())
+        return;
+    const auto xml = juce::XmlDocument::parse(file);
+    if (xml == nullptr || !xml->hasTagName("DrumKit"))
+        return;
+    restoreState(juce::ValueTree::fromXml(*xml));
+    localKitLoaded = true;
+}
+
+bool DrumSampleBank::saveLocalKit(juce::String& error)
+{
+    const auto xml = saveState().createXml();
+    const auto file = localKitFile();
+    if (xml != nullptr && file.replaceWithText(xml->toString()))
+    {
+        localKitLoaded = true;
+        return true;
+    }
+    error = "Falha ao salvar " + file.getFullPathName() + "; esperado XML gravável.";
+    return false;
+}
+
+bool DrumSampleBank::updateSample(int slot, DrumSample next, juce::String& error)
+{
+    const auto previous = sample(slot);
+    {
+        const juce::ScopedLock guard(sampleLock);
+        samples[static_cast<size_t>(slot)] = std::move(next);
+    }
+    if (saveLocalKit(error))
+        return true;
+    const juce::ScopedLock guard(sampleLock);
+    samples[static_cast<size_t>(slot)] = previous;
+    return false;
 }
 
 bool DrumSampleBank::validName(const juce::String& fileName)
@@ -34,10 +79,8 @@ bool DrumSampleBank::assign(int slot, const juce::File& source, juce::String& er
         error = "Falha ao importar: " + source.getFullPathName() + "; esperado arquivo legível.";
         return false;
     }
-    const juce::ScopedLock guard(sampleLock);
-    auto& selected = samples[static_cast<size_t>(slot)];
-    selected = { name, source.getFileNameWithoutExtension(), selected.loop };
-    return true;
+    return updateSample(slot,
+        { name, source.getFileNameWithoutExtension(), sample(slot).loop }, error);
 }
 
 DrumSample DrumSampleBank::sample(int slot) const
@@ -46,22 +89,20 @@ DrumSample DrumSampleBank::sample(int slot) const
     return slot >= 0 && slot < slotCount ? samples[static_cast<size_t>(slot)] : DrumSample {};
 }
 
-bool DrumSampleBank::setLoop(int slot, bool enabled)
+bool DrumSampleBank::setLoop(int slot, bool enabled, juce::String& error)
 {
     if (slot < 0 || slot >= slotCount)
         return false;
-    const juce::ScopedLock guard(sampleLock);
-    samples[static_cast<size_t>(slot)].loop = enabled;
-    return true;
+    auto selected = sample(slot);
+    selected.loop = enabled;
+    return updateSample(slot, selected, error);
 }
 
-bool DrumSampleBank::clear(int slot)
+bool DrumSampleBank::clear(int slot, juce::String& error)
 {
     if (slot < 0 || slot >= slotCount)
         return false;
-    const juce::ScopedLock guard(sampleLock);
-    samples[static_cast<size_t>(slot)] = {};
-    return true;
+    return updateSample(slot, {}, error);
 }
 
 juce::File DrumSampleBank::fileFor(int slot) const
@@ -103,6 +144,15 @@ void DrumSampleBank::restoreState(const juce::ValueTree& saved)
         selected.fileName = fileName;
         selected.label = child.getProperty("label").toString();
     }
+}
+
+bool DrumSampleBank::restoreProjectState(const juce::ValueTree& saved,
+    juce::String& error)
+{
+    if (localKitLoaded || !saved.isValid())
+        return true;
+    restoreState(saved);
+    return saveLocalKit(error);
 }
 
 bool DrumSampleBank::exportKit(const juce::File& zip, juce::String& error) const
@@ -203,7 +253,11 @@ bool DrumSampleBank::importKit(const juce::File& zip, juce::String& error)
         if (fileName.isNotEmpty() && !extractSample(archive, fileName, error))
             return false;
     }
+    const auto previous = saveState();
     restoreState(state);
-    return true;
+    if (saveLocalKit(error))
+        return true;
+    restoreState(previous);
+    return false;
 }
 }

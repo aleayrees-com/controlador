@@ -119,7 +119,8 @@ void verifyKeyboardCapture()
 void verifyRemovedAssignment(pads::DrumSampleBank& bank)
 {
     const auto stored = bank.fileFor(0);
-    if (!stored.existsAsFile() || !bank.clear(0))
+    juce::String error;
+    if (!stored.existsAsFile() || !bank.clear(0, error))
         throw std::runtime_error("Nao removeu atribuicao do bloco 1");
     const auto removed = bank.sample(0);
     if (removed.fileName.isNotEmpty() || removed.label.isNotEmpty() || removed.loop)
@@ -127,9 +128,42 @@ void verifyRemovedAssignment(pads::DrumSampleBank& bank)
     if (!stored.existsAsFile())
         throw std::runtime_error("Remocao apagou arquivo de audio da biblioteca");
     pads::DrumSampleBank restored(stored.getParentDirectory());
-    restored.restoreState(bank.saveState());
     if (restored.sample(0).fileName.isNotEmpty())
         throw std::runtime_error("Som removido reapareceu ao restaurar projeto");
+}
+
+void verifyAssignmentSurvivesReopen(const juce::File& folder, const juce::File& wav)
+{
+    {
+        pads::DrumSampleBank first(folder);
+        juce::String error;
+        if (!first.assign(9, wav, error) || !first.setLoop(9, true, error))
+            throw std::runtime_error("Nao atribuiu som persistente: " + error.toStdString());
+    }
+    pads::DrumSampleBank reopened(folder);
+    if (reopened.sample(9).label != "kick" || !reopened.sample(9).loop
+        || !reopened.fileFor(9).existsAsFile())
+        throw std::runtime_error("Som do bloco 0 sumiu apos reabrir o VST");
+    juce::String error;
+    if (!reopened.restoreProjectState(juce::ValueTree("DrumKit"), error)
+        || reopened.sample(9).label != "kick")
+        throw std::runtime_error("Projeto antigo sobrescreveu kit local: " + error.toStdString());
+}
+
+void verifyLegacyProjectMigration(const juce::File& folder,
+    const pads::DrumSampleBank& source)
+{
+    folder.createDirectory();
+    const auto sample = source.sample(0);
+    if (!source.fileFor(0).copyFileTo(folder.getChildFile(sample.fileName)))
+        throw std::runtime_error("Nao preparou amostra do projeto legado");
+    juce::String error;
+    pads::DrumSampleBank migrated(folder);
+    if (!migrated.restoreProjectState(source.saveState(), error))
+        throw std::runtime_error("Nao migrou projeto legado: " + error.toStdString());
+    pads::DrumSampleBank reopened(folder);
+    if (reopened.sample(0).label != "kick" || !reopened.fileFor(0).existsAsFile())
+        throw std::runtime_error("Projeto legado nao gerou kit local");
 }
 }
 
@@ -145,11 +179,14 @@ void verifyDrumWorkflow()
     folder.createDirectory();
     const auto wav = folder.getChildFile("kick.wav");
     createTestWav(wav);
+    verifyAssignmentSurvivesReopen(folder.getChildFile("persistent"), wav);
     pads::DrumSampleBank original(folder.getChildFile("original"));
     juce::String error;
     if (!original.assign(0, wav, error))
         throw std::runtime_error(error.toStdString());
-    original.setLoop(0, true);
+    if (!original.setLoop(0, true, error))
+        throw std::runtime_error("Nao salvou loop do bloco 1: " + error.toStdString());
+    verifyLegacyProjectMigration(folder.getChildFile("legacy"), original);
     const auto zip = folder.getChildFile("kit.zip");
     if (!original.exportKit(zip, error))
         throw std::runtime_error(error.toStdString());
@@ -157,6 +194,9 @@ void verifyDrumWorkflow()
     if (!imported.importKit(zip, error) || imported.sample(0).label != "kick"
         || !imported.sample(0).loop)
         throw std::runtime_error("Kit importado incorretamente: " + error.toStdString());
+    pads::DrumSampleBank reimported(folder.getChildFile("imported"));
+    if (reimported.sample(0).label != "kick")
+        throw std::runtime_error("Kit importado nao persistiu apos reabrir");
     verifyOneShot(imported.fileFor(0));
     verifyLoop(imported.fileFor(0));
     verifyKeyboardCapture();

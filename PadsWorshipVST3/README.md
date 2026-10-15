@@ -46,9 +46,13 @@ drums é independente dos quatro faders. PARAR TUDO interrompe também os drums.
 O modo de atribuição bloqueia os drums; é preciso ativá-los novamente ao sair.
 Com os drums bloqueados, os blocos ficam acinzentados.
 
-Os samples escolhidos são copiados para a biblioteca local do plugin. O projeto
-do REAPER salva as atribuições, mas o VST3 sozinho não leva esses arquivos para
-outro computador. Use EXPORTAR KIT para criar um ZIP com apenas os sons usados;
+Os samples escolhidos são copiados para a biblioteca local do plugin. As
+atribuições dos blocos e a seleção de loop são salvas imediatamente em
+`%APPDATA%\Pads Worship\DrumSamples\DrumKit.xml` e voltam ao abrir o REAPER,
+mesmo sem salvar o projeto. Projetos antigos fornecem as atribuições quando
+ainda não existe um kit local; depois disso, prevalece o kit local mais recente.
+O VST3 sozinho não leva esses arquivos para outro computador. Use EXPORTAR KIT
+para criar um ZIP com apenas os sons usados;
 no outro computador, instale o VST3 e use IMPORTAR KIT.
 
 Em DirectSound e outras saídas compartilhadas, o volume do notebook já atua
