@@ -38,7 +38,7 @@ public:
 private:
     PadsWorshipProcessor& processor;
     std::array<std::unique_ptr<DrumBlock>, DrumSampleBank::slotCount> blocks;
-    juce::TextButton armButton { "ARMAR DRUMS" };
+    juce::TextButton armButton { "ATIVAR DRUMS" };
     juce::TextButton loopButton { "ATRIBUIR LOOP" };
     juce::TextButton exportButton { "EXPORTAR KIT" };
     juce::TextButton importButton { "IMPORTAR KIT" };

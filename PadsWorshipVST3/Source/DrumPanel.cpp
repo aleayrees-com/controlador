@@ -94,6 +94,7 @@ DrumPanel::DrumPanel(PadsWorshipProcessor& owner) : processor(owner)
     importButton.onClick = [this] { importKit(); };
     armButton.setClickingTogglesState(true);
     armButton.onClick = [this] { processor.setDrumArmed(armButton.getToggleState()); };
+    armButton.setTooltip("Ativar libera os blocos e as teclas 1-0, - e =. Bloquear para todos os drums.");
     loopButton.setClickingTogglesState(true);
     loopButton.onClick = [this] { setLoopAssignmentMode(loopButton.getToggleState()); };
     volumeLabel.setText("VOLUME DRUMS", juce::dontSendNotification);
@@ -128,7 +129,7 @@ void DrumPanel::paint(juce::Graphics& graphics)
     graphics.setFont(juce::FontOptions(13.0f));
     const auto instruction = assignmentMode
         ? "MODO LOOP: clique nos blocos para marcar ou desmarcar."
-        : "DRUM PADS: escolha SOM, arme e toque com 1-0, - e =.";
+        : "DRUM PADS: escolha SOM, ative e toque com 1-0, - e =.";
     graphics.drawText(instruction,
         9, 4, getWidth() - 18, 22, juce::Justification::centredLeft);
 }
@@ -166,7 +167,7 @@ void DrumPanel::refreshArmButton()
 {
     const auto armed = processor.isDrumArmed();
     armButton.setToggleState(armed, juce::dontSendNotification);
-    armButton.setButtonText(armed ? "TRAVAR DRUMS" : "ARMAR DRUMS");
+    armButton.setButtonText(armed ? "BLOQUEAR DRUMS" : "ATIVAR DRUMS");
     armButton.setColour(juce::TextButton::buttonColourId,
         juce::Colour(armed ? 0xff862944 : 0xff246d73));
 }
