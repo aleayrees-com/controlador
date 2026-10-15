@@ -10,6 +10,10 @@ struct DrumSample
     juce::String label;
     bool loop = false;
     float originalBpm = 0.0f;
+    int beatsPerBar = 4;
+    int cycleBars = 0;
+    bool needsTimingReview = false;
+    bool bpmManual = false;
 };
 
 class DrumSampleBank final
@@ -50,6 +54,7 @@ private:
     bool saveLocalKit(juce::String& error);
     bool updateSample(int slot, DrumSample next, juce::String& error);
     float estimateBpm(const juce::File& file) const;
+    DrumSample withLoopTiming(DrumSample selected, const juce::File& file) const;
     void upgradeLoopTempos();
     static bool validName(const juce::String& fileName);
     bool extractSample(juce::ZipFile& archive, const juce::String& fileName,

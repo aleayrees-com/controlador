@@ -50,6 +50,20 @@ drums é independente dos quatro faders. PARAR TUDO interrompe também os drums.
 O modo de atribuição bloqueia os drums durante a edição.
 Com os drums bloqueados, os blocos ficam acinzentados.
 
+Para os loops Gospel e Shaker que trazem BPM no nome, o plugin confere se a
+duração fecha compassos completos antes de usar esse valor. Em 6POR8, considera
+três tempos de semínima por compasso. O SHAKER LOOP 110BPM 014 não fecha o
+compasso esperado e aparece como REVISAR LOOP; ele pode tocar, mas não é
+sincronizado automaticamente. Com o transporte do REAPER em execução, os loops
+validados entram na próxima barra de compasso. Os sons sem loop continuam
+disparando imediatamente. Quando o transporte está parado, o loop inicia no
+toque e segue o BPM atual do REAPER.
+
+Os samples curtos ficam decodificados na memória para reduzir a espera após
+apertar a tecla. O tempo entre a tecla e o áudio ouvido também depende do
+driver e do buffer configurados em Preferências → Áudio → Dispositivo do
+REAPER; o plugin não altera essas configurações.
+
 Os samples escolhidos são copiados para a biblioteca local do plugin. As
 atribuições dos blocos, a seleção de loop e o BPM original são salvos imediatamente em
 `%APPDATA%\Pads Worship\DrumSamples\DrumKit.xml` e voltam ao abrir o REAPER,

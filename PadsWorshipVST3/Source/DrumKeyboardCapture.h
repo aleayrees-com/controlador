@@ -24,6 +24,10 @@ public:
     uint16_t pressedSlots() const override;
     /** Leaves host shortcuts alone; e.g. shortcutHeld(). */
     bool shortcutHeld() const override;
+
+private:
+    mutable std::atomic<uint32_t> cachedForegroundProcess { 0 };
+    mutable std::atomic<bool> cachedReaperProcess { false };
 };
 
 class DrumKeyEdges final

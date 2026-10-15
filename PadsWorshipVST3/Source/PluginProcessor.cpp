@@ -172,23 +172,12 @@ void PadsWorshipProcessor::triggerDrum(int slot)
     pendingDrumTriggers[static_cast<size_t>(slot)].fetch_add(1, std::memory_order_relaxed);
 }
 
-void PadsWorshipProcessor::dispatchDrumTriggers()
-{
-    for (int slot = 0; slot < DrumSampleBank::slotCount; ++slot)
-    {
-        const auto count = pendingDrumTriggers[static_cast<size_t>(slot)].exchange(0);
-        if (!isDrumArmed() || count == 0)
-            continue;
-        const auto loop = drumBank.sample(slot).loop;
-        for (uint32_t press = 0; press < count; ++press)
-            drumPlayback.trigger(slot, loop);
-    }
-}
-
 void PadsWorshipProcessor::clearDrumTriggers()
 {
     for (auto& pending : pendingDrumTriggers)
         pending.store(0);
+    for (auto& pending : pendingLoopLaunch)
+        pending.store(false);
 }
 
 bool PadsWorshipProcessor::setDrumLoop(int slot, bool enabled)
@@ -217,14 +206,6 @@ bool PadsWorshipProcessor::setDrumOriginalBpm(int slot, float bpm)
     drumPlayback.setOriginalBpm(slot, bpm);
     updateHostDisplay(ChangeDetails().withNonParameterStateChanged(true));
     return true;
-}
-
-double PadsWorshipProcessor::currentHostBpm() const
-{
-    if (auto* playhead = getPlayHead())
-        if (const auto position = playhead->getPosition())
-            return position->getBpm().orFallback(0.0);
-    return 0.0;
 }
 
 void PadsWorshipProcessor::setDrumArmed(bool enabled)
@@ -394,9 +375,10 @@ void PadsWorshipProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
         const auto gain = gainParameters[static_cast<size_t>(slot)]->load();
         layers[static_cast<size_t>(slot)].render(buffer, buffer.getNumSamples(), gain);
     }
-    dispatchDrumTriggers();
+    const auto clock = currentHostClock();
+    const auto offsets = dispatchDrumTriggers(clock, buffer.getNumSamples());
     drumPlayback.render(buffer, buffer.getNumSamples(), drumGainParameter->load(),
-        currentHostBpm());
+        clock.bpm, offsets);
     notebookGainSmoother.setTargetValue(notebookVolume.load());
     const auto startGain = notebookGainSmoother.getCurrentValue();
     const auto endGain = notebookGainSmoother.skip(buffer.getNumSamples());

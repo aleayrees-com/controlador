@@ -54,8 +54,10 @@ void DrumBlock::paintLoopMarker(juce::Graphics& graphics, bool loop) const
         return;
     graphics.setColour(assignmentMode ? juce::Colours::black : juce::Colour(0xffffe548));
     graphics.setFont(juce::FontOptions(10.0f, juce::Font::bold));
-    const auto bpm = processor.getDrumSample(slot).originalBpm;
-    const auto text = bpm > 0 ? "LOOP " + juce::String(bpm, 0) + " BPM" : "LOOP BPM ?";
+    const auto sample = processor.getDrumSample(slot);
+    const auto text = sample.needsTimingReview ? "REVISAR LOOP"
+        : sample.originalBpm > 0 ? "LOOP " + juce::String(sample.originalBpm, 0) + " BPM"
+            : "LOOP BPM ?";
     graphics.drawFittedText(text, 4, 75, getWidth() - 8, 15,
         juce::Justification::centred, 1);
 }
@@ -141,7 +143,7 @@ DrumPanel::DrumPanel(PadsWorshipProcessor& owner) : processor(owner)
     addAndMakeVisible(followNotebook);
     setLoopAssignmentMode(false);
     refreshArmButton();
-    startTimerHz(12);
+    startTimerHz(60);
 }
 
 void DrumPanel::paint(juce::Graphics& graphics)

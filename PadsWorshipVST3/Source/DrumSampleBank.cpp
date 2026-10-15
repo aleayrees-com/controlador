@@ -1,5 +1,6 @@
 #include "DrumSampleBank.h"
 #include "DrumTempo.h"
+#include "LoopTiming.h"
 #include <cmath>
 
 namespace pads
@@ -84,8 +85,10 @@ bool DrumSampleBank::assign(int slot, const juce::File& source, juce::String& er
         return false;
     }
     const auto previous = sample(slot);
-    return updateSample(slot, { name, source.getFileNameWithoutExtension(), previous.loop,
-        previous.loop ? estimateBpm(folder.getChildFile(name)) : 0.0f }, error);
+    DrumSample selected { name, source.getFileNameWithoutExtension(), previous.loop };
+    if (selected.loop)
+        selected = withLoopTiming(selected, folder.getChildFile(name));
+    return updateSample(slot, selected, error);
 }
 
 DrumSample DrumSampleBank::sample(int slot) const
@@ -100,8 +103,8 @@ bool DrumSampleBank::setLoop(int slot, bool enabled, juce::String& error)
         return false;
     auto selected = sample(slot);
     selected.loop = enabled;
-    if (enabled && selected.originalBpm <= 0 && fileFor(slot).existsAsFile())
-        selected.originalBpm = estimateBpm(fileFor(slot));
+    if (enabled && fileFor(slot).existsAsFile())
+        selected = withLoopTiming(selected, fileFor(slot));
     return updateSample(slot, selected, error);
 }
 
@@ -114,7 +117,33 @@ bool DrumSampleBank::setOriginalBpm(int slot, float bpm, juce::String& error)
     }
     auto selected = sample(slot);
     selected.originalBpm = bpm;
+    selected.bpmManual = true;
+    selected = withLoopTiming(selected, fileFor(slot));
     return updateSample(slot, selected, error);
+}
+
+DrumSample DrumSampleBank::withLoopTiming(DrumSample selected,
+    const juce::File& file) const
+{
+    juce::AudioFormatManager formats;
+    formats.registerBasicFormats();
+    std::unique_ptr<juce::AudioFormatReader> reader(formats.createReaderFor(file));
+    if (reader == nullptr || reader->sampleRate <= 0)
+        return selected;
+    const auto seconds = reader->lengthInSamples / reader->sampleRate;
+    auto timing = inspectLoopTiming(selected.label, seconds,
+        selected.bpmManual ? selected.originalBpm : 0);
+    if (timing.namedTempo && !selected.bpmManual && timing.completeBars)
+        selected.originalBpm = timing.bpm;
+    else if (!timing.namedTempo && selected.originalBpm <= 0)
+        selected.originalBpm = estimateBpm(file);
+    timing = inspectLoopTiming(selected.label, seconds, selected.originalBpm);
+    selected.beatsPerBar = timing.beatsPerBar;
+    selected.cycleBars = timing.completeBars ? timing.bars : 0;
+    selected.needsTimingReview = timing.namedTempo && !timing.completeBars;
+    if (selected.needsTimingReview && !selected.bpmManual)
+        selected.originalBpm = 0;
+    return selected;
 }
 
 float DrumSampleBank::estimateBpm(const juce::File& file) const
@@ -147,10 +176,10 @@ void DrumSampleBank::upgradeLoopTempos()
     for (int slot = 0; slot < slotCount; ++slot)
     {
         const auto selected = sample(slot);
-        if (selected.loop && selected.originalBpm <= 0 && fileFor(slot).existsAsFile())
+        if (selected.loop && fileFor(slot).existsAsFile())
         {
             juce::String error;
-            setLoop(slot, true, error);
+            updateSample(slot, withLoopTiming(selected, fileFor(slot)), error);
         }
     }
 }
@@ -180,6 +209,10 @@ juce::ValueTree DrumSampleBank::saveState() const
         child.setProperty("label", selected.label, nullptr);
         child.setProperty("loop", selected.loop, nullptr);
         child.setProperty("originalBpm", selected.originalBpm, nullptr);
+        child.setProperty("beatsPerBar", selected.beatsPerBar, nullptr);
+        child.setProperty("cycleBars", selected.cycleBars, nullptr);
+        child.setProperty("needsTimingReview", selected.needsTimingReview, nullptr);
+        child.setProperty("bpmManual", selected.bpmManual, nullptr);
         state.addChild(child, -1, nullptr);
     }
     return state;
@@ -198,6 +231,10 @@ void DrumSampleBank::restoreState(const juce::ValueTree& saved)
         auto& selected = samples[static_cast<size_t>(slot)];
         selected.loop = static_cast<bool>(child.getProperty("loop", false));
         selected.originalBpm = static_cast<float>(child.getProperty("originalBpm", 0.0f));
+        selected.beatsPerBar = static_cast<int>(child.getProperty("beatsPerBar", 4));
+        selected.cycleBars = static_cast<int>(child.getProperty("cycleBars", 0));
+        selected.needsTimingReview = static_cast<bool>(child.getProperty("needsTimingReview", false));
+        selected.bpmManual = static_cast<bool>(child.getProperty("bpmManual", false));
         if (!validName(fileName) || !folder.getChildFile(fileName).existsAsFile())
             continue;
         selected.fileName = fileName;

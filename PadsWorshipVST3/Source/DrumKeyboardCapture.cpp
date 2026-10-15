@@ -56,7 +56,12 @@ bool WindowsDrumKeySource::hostForeground() const
         return false;
     DWORD processId = 0;
     GetWindowThreadProcessId(window, &processId);
-    return reaperProcess(processId);
+    if (processId == cachedForegroundProcess.load())
+        return cachedReaperProcess.load();
+    const auto isReaper = reaperProcess(processId);
+    cachedReaperProcess.store(isReaper);
+    cachedForegroundProcess.store(processId);
+    return isReaper;
 #else
     return false;
 #endif
@@ -121,7 +126,7 @@ void DrumKeyboardCapture::run()
     while (!threadShouldExit())
     {
         pollOnce();
-        juce::Thread::sleep(isArmed() ? 5 : 15);
+        juce::Thread::sleep(isArmed() ? 2 : 15);
     }
 }
 

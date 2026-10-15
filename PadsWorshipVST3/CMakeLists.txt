@@ -45,10 +45,12 @@ target_sources(PadsWorshipVST3 PRIVATE
   Source/DrumKeys.cpp
   Source/DrumPanel.cpp
   Source/DrumSampleBank.cpp
+  Source/LoopTiming.cpp
   Source/NoteInput.cpp
   Source/PadCatalog.cpp
   Source/PadLayer.cpp
   Source/PluginEditor.cpp
+  Source/PluginDrumTiming.cpp
   Source/PluginProcessor.cpp)
 target_include_directories(PadsWorshipVST3 PRIVATE Source)
 if(MSVC)
@@ -82,6 +84,7 @@ if(PADS_BUILD_SMOKE)
     Source/DrumKeyboardCapture.cpp
     Source/DrumPlayback.cpp
     Source/DrumSampleBank.cpp
+    Source/LoopTiming.cpp
     Tests/DrumSmoke.cpp
     Tests/HostSmoke.cpp)
   target_compile_definitions(PadsWorshipSmoke PRIVATE

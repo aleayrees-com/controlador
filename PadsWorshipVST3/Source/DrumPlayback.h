@@ -17,7 +17,8 @@ public:
     /** Plays once or toggles a loop; e.g. trigger(true). */
     DrumTriggerResult trigger(bool loopEnabled);
     /** Adds this voice to a stereo output; e.g. render(buffer, 512). */
-    void render(juce::AudioBuffer<float>& output, int samples, float gain, double hostBpm);
+    void render(juce::AudioBuffer<float>& output, int samples, float gain,
+        double hostBpm, int startOffset = 0);
     /** Sets the recorded loop tempo after a manual correction; e.g. setOriginalBpm(108). */
     void setOriginalBpm(float bpm);
     /** Reports whether a sample is sounding; e.g. isPlaying(). */
@@ -31,7 +32,8 @@ public:
 
 private:
     mutable juce::CriticalSection voiceLock;
-    std::unique_ptr<juce::AudioFormatReaderSource> source;
+    juce::AudioBuffer<float> sampleMemory;
+    std::unique_ptr<juce::PositionableAudioSource> source;
     juce::AudioTransportSource transport;
     juce::AudioBuffer<float> scratch { 2, 16384 };
     DrumTempo tempo;
@@ -40,6 +42,8 @@ private:
     bool loopActive = false;
     void renderChunk(juce::AudioBuffer<float>& output, int offset,
         int samples, float gain, double hostBpm);
+    static bool loadShortSample(juce::AudioFormatReader& reader,
+        juce::AudioBuffer<float>& decoded);
 };
 
 class DrumPlayback final
@@ -57,7 +61,8 @@ public:
     DrumTriggerResult trigger(int slot, bool loopEnabled);
     /** Mixes the drums with the continuous pads; e.g. render(buffer, 512). */
     void render(juce::AudioBuffer<float>& output, int samples, float gain,
-        double hostBpm = 0.0);
+        double hostBpm = 0.0,
+        const std::array<int, DrumSampleBank::slotCount>& startOffsets = {});
     /** Indicates the visual lit state; e.g. isPlaying(0). */
     bool isPlaying(int slot) const;
     /** Stops every drum when the global stop control is pressed; e.g. stopAll(). */

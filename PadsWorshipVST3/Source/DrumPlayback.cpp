@@ -2,18 +2,44 @@
 
 namespace pads
 {
+bool DrumVoice::loadShortSample(juce::AudioFormatReader& reader,
+    juce::AudioBuffer<float>& decoded)
+{
+    // One-shots stay decoded so the audio callback never waits for disk read-ahead.
+    if (reader.lengthInSamples <= 0 || reader.sampleRate <= 0
+        || reader.lengthInSamples > reader.sampleRate * 15.0
+        || reader.lengthInSamples > 4000000)
+        return false;
+    decoded.setSize(2, static_cast<int>(reader.lengthInSamples));
+    if (!reader.read(&decoded, 0, decoded.getNumSamples(), 0, true, true))
+        return false;
+    return true;
+}
+
 bool DrumVoice::load(const juce::File& file, juce::TimeSliceThread& thread,
     double sampleRate, int blockSize, float bpm)
 {
     juce::AudioFormatManager formats;
     formats.registerBasicFormats();
-    auto* reader = formats.createReaderFor(file);
+    std::unique_ptr<juce::AudioFormatReader> reader(formats.createReaderFor(file));
     if (reader == nullptr)
         return false;
+    juce::AudioBuffer<float> decoded;
+    const auto inMemory = loadShortSample(*reader, decoded);
     const juce::ScopedLock guard(voiceLock);
     transport.setSource(nullptr);
-    source = std::make_unique<juce::AudioFormatReaderSource>(reader, true);
-    transport.setSource(source.get(), 32768, &thread, reader->sampleRate, 2);
+    source.reset();
+    sampleMemory.setSize(0, 0);
+    const auto rate = reader->sampleRate;
+    if (inMemory)
+    {
+        sampleMemory = std::move(decoded);
+        source = std::make_unique<juce::MemoryAudioSource>(sampleMemory, false);
+    }
+    else
+        source = std::make_unique<juce::AudioFormatReaderSource>(reader.release(), true);
+    transport.setSource(source.get(), inMemory ? 0 : 32768,
+        inMemory ? nullptr : &thread, rate, 2);
     transport.prepareToPlay(blockSize, sampleRate);
     tempo.prepare(sampleRate);
     originalBpm = bpm;
@@ -55,12 +81,12 @@ void DrumVoice::renderChunk(juce::AudioBuffer<float>& output,
 }
 
 void DrumVoice::render(juce::AudioBuffer<float>& output, int samples,
-    float gain, double hostBpm)
+    float gain, double hostBpm, int startOffset)
 {
     const juce::ScopedLock guard(voiceLock);
     if (source == nullptr || silenced || !transport.isPlaying())
         return;
-    for (int offset = 0; offset < samples; offset += scratch.getNumSamples())
+    for (int offset = startOffset; offset < samples; offset += scratch.getNumSamples())
         renderChunk(output, offset, std::min(samples - offset, scratch.getNumSamples()), gain,
             hostBpm);
 }
@@ -91,6 +117,7 @@ void DrumVoice::clear()
     const juce::ScopedLock guard(voiceLock);
     transport.setSource(nullptr);
     source.reset();
+    sampleMemory.setSize(0, 0);
     silenced = false;
     loopActive = false;
 }
@@ -150,10 +177,11 @@ DrumTriggerResult DrumPlayback::trigger(int slot, bool loopEnabled)
 }
 
 void DrumPlayback::render(juce::AudioBuffer<float>& output, int samples,
-    float gain, double hostBpm)
+    float gain, double hostBpm,
+    const std::array<int, DrumSampleBank::slotCount>& startOffsets)
 {
-    for (auto& voice : voices)
-        voice.render(output, samples, gain, hostBpm);
+    for (size_t slot = 0; slot < voices.size(); ++slot)
+        voices[slot].render(output, samples, gain, hostBpm, startOffsets[slot]);
 }
 
 bool DrumPlayback::isPlaying(int slot) const

@@ -5,6 +5,7 @@
 #include "DrumSampleBank.h"
 #include "DrumPlayback.h"
 #include "DrumKeyboardCapture.h"
+#include "LoopTiming.h"
 #include <array>
 #include <atomic>
 
@@ -81,6 +82,7 @@ private:
     std::array<std::atomic<float>*, 4> gainParameters {};
     std::atomic<float>* drumGainParameter = nullptr;
     std::array<std::atomic<uint32_t>, DrumSampleBank::slotCount> pendingDrumTriggers {};
+    std::array<std::atomic<bool>, DrumSampleBank::slotCount> pendingLoopLaunch {};
     std::array<std::atomic<uint64_t>, 4> loadVersions {};
     std::array<int, 4> lastFamilies { -1, -1, -1, -1 };
     std::array<bool, 4> lastPlay { false, false, false, false };
@@ -101,9 +103,14 @@ private:
     int parameterIndex(const juce::String& id) const;
     bool parameterEnabled(const juce::String& id) const;
     void loadDrumSounds();
-    void dispatchDrumTriggers();
+    std::array<int, DrumSampleBank::slotCount> dispatchDrumTriggers(
+        const HostLoopClock& clock, int blockSamples);
+    void queueLoopLaunch(int slot, uint32_t presses);
+    void launchPendingLoops(const HostLoopClock& clock, int blockSamples,
+        std::array<int, DrumSampleBank::slotCount>& offsets);
+    bool canAlignLoop(const DrumSample& sample, const HostLoopClock& clock) const;
     void clearDrumTriggers();
-    double currentHostBpm() const;
+    HostLoopClock currentHostClock() const;
     void refreshNotebookVolume();
 };
 }

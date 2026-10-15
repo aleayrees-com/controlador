@@ -5,12 +5,13 @@
 #include "../Source/DrumKeyboardCapture.h"
 #include "../Source/DrumTempo.h"
 #include "../Source/DrumAssignmentState.h"
+#include "../Source/LoopTiming.h"
 #include <cmath>
 #include <stdexcept>
 
 namespace
 {
-void createTestWav(const juce::File& file)
+void createTestWav(const juce::File& file, int frames = 4096)
 {
     juce::WavAudioFormat format;
     std::unique_ptr<juce::OutputStream> output = file.createOutputStream();
@@ -19,11 +20,11 @@ void createTestWav(const juce::File& file)
     auto writer = format.createWriterFor(output, options);
     if (writer == nullptr)
         throw std::runtime_error("Nao criou WAV de teste: " + file.getFullPathName().toStdString());
-    juce::AudioBuffer<float> tone(2, 4096);
+    juce::AudioBuffer<float> tone(2, frames);
     for (int sample = 0; sample < tone.getNumSamples(); ++sample)
         for (int channel = 0; channel < 2; ++channel)
             tone.setSample(channel, sample, std::sin(sample * 0.06f) * 0.4f);
-    if (!writer->writeFromAudioSampleBuffer(tone, 0, tone.getNumSamples()))
+    if (!writer->writeFromAudioSampleBuffer(tone, 0, frames))
         throw std::runtime_error("Nao gravou WAV de teste: " + file.getFullPathName().toStdString());
 }
 
@@ -50,12 +51,26 @@ void verifyOneShot(const juce::File& file)
     if (!playback.load(0, file))
         throw std::runtime_error("Nao carregou sample: " + file.getFullPathName().toStdString());
     playback.trigger(0, false);
+    juce::AudioBuffer<float> firstBlock(2, 512);
+    firstBlock.clear();
+    playback.render(firstBlock, 512, 0.8f, 0);
+    if (firstBlock.getMagnitude(0, 512) <= 0)
+        throw std::runtime_error("Primeiro bloco do sample ficou mudo: "
+            + file.getFullPathName().toStdString());
     if (renderDrumEnergy(playback, 40, 0.8f) <= 0)
         throw std::runtime_error("Sample carregado nao produziu audio: "
             + file.getFullPathName().toStdString());
     playback.trigger(0, false);
     if (renderDrumEnergy(playback, 4, 0.8f) <= 0)
         throw std::runtime_error("Sample nao reiniciou: " + file.getFullPathName().toStdString());
+    playback.trigger(0, false);
+    firstBlock.clear();
+    std::array<int, pads::DrumSampleBank::slotCount> offsets {};
+    offsets[0] = 128;
+    playback.render(firstBlock, 512, 0.8f, 0, offsets);
+    if (firstBlock.getMagnitude(0, 128) != 0
+        || firstBlock.getMagnitude(128, 384) <= 0)
+        throw std::runtime_error("Inicio quantizado tocou fora da barra");
     playback.trigger(0, false);
     if (renderDrumEnergy(playback, 4, 0.0f) != 0)
         throw std::runtime_error("Volume zero nao silenciou: "
@@ -145,6 +160,8 @@ void verifyTempoAvailable(const juce::File& file)
     juce::AudioBuffer<float> output(2, 512);
     output.clear();
     playback.render(output, 512, 0.8f, 90);
+    if (output.getMagnitude(0, 512) <= 0)
+        throw std::runtime_error("Primeiro bloco do loop sincronizado ficou mudo");
     if (renderDrumEnergy(playback, 24, 0.8f, 90) <= 0)
         throw std::runtime_error("Loop sincronizado ficou silencioso");
     int crossings = 0;
@@ -164,6 +181,41 @@ void verifyTempoAvailable(const juce::File& file)
     if (frequency < 370 || frequency > 470)
         throw std::runtime_error("Sincronizacao mudou o pitch: "
             + std::to_string(frequency) + " Hz; esperado 421 Hz");
+}
+
+void verifyLoopGrid()
+{
+    const auto shaker = pads::inspectLoopTiming("SHAKER LOOP 110BPM 001", 4.364);
+    if (!shaker.completeBars || shaker.bpm != 110 || shaker.bars != 2)
+        throw std::runtime_error("Shaker 110 BPM nao fechou dois compassos");
+    const auto odd = pads::inspectLoopTiming("SHAKER LOOP 110BPM 014", 3.429);
+    if (odd.completeBars)
+        throw std::runtime_error("Shaker 014 irregular foi considerado sincronizado");
+    const auto gospel = pads::inspectLoopTiming("GOSPEL LOOP 22 6POR8 51BPM", 151.765);
+    if (!gospel.completeBars || gospel.beatsPerBar != 3 || gospel.bars != 43)
+        throw std::runtime_error("Loop 6POR8 perdeu metrica ou BPM");
+    if (pads::samplesToNextBar(7.5, 4, 120, 48000, 12001, 4) != 12000)
+        throw std::runtime_error("Barra do REAPER nao foi localizada no bloco");
+    if (pads::samplesToNextBar(7.5, 4, 120, 48000, 512, 4) != -1)
+        throw std::runtime_error("Loop antecipou antes da barra do REAPER");
+}
+
+void verifyNamedBankTiming(const juce::File& folder)
+{
+    folder.createDirectory();
+    const auto valid = folder.getChildFile("SHAKER LOOP 110BPM 001.wav");
+    const auto odd = folder.getChildFile("SHAKER LOOP 110BPM 014.wav");
+    createTestWav(valid, static_cast<int>(std::lround(44100.0 * 8 * 60 / 110)));
+    createTestWav(odd, static_cast<int>(std::lround(44100.0 * 3.429)));
+    pads::DrumSampleBank bank(folder.getChildFile("kit"));
+    juce::String error;
+    if (!bank.assign(0, valid, error) || !bank.setLoop(0, true, error))
+        throw std::runtime_error("Nao atribuiu shaker valido: " + error.toStdString());
+    if (!bank.assign(1, odd, error) || !bank.setLoop(1, true, error))
+        throw std::runtime_error("Nao atribuiu shaker irregular: " + error.toStdString());
+    if (bank.sample(0).originalBpm != 110 || bank.sample(0).cycleBars != 2
+        || !bank.sample(1).needsTimingReview || bank.sample(1).originalBpm != 0)
+        throw std::runtime_error("Metadados do shaker nao foram preservados");
 }
 
 void verifyRemovedAssignment(pads::DrumSampleBank& bank)
@@ -236,6 +288,7 @@ void verifyDrumWorkflow()
     folder.createDirectory();
     const auto wav = folder.getChildFile("kick.wav");
     createTestWav(wav);
+    verifyNamedBankTiming(folder.getChildFile("named"));
     verifyAssignmentSurvivesReopen(folder.getChildFile("persistent"), wav);
     pads::DrumSampleBank original(folder.getChildFile("original"));
     juce::String error;
@@ -260,6 +313,7 @@ void verifyDrumWorkflow()
     verifyOneShot(imported.fileFor(0));
     verifyLoop(imported.fileFor(0));
     verifyTempoAvailable(imported.fileFor(0));
+    verifyLoopGrid();
     verifyKeyboardCapture();
     verifyRemovedAssignment(imported);
     if (folder.getParentDirectory() == temp)
