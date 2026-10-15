@@ -26,11 +26,12 @@ juce_add_plugin(PadsWorshipVST3
   NEEDS_MIDI_INPUT FALSE
   NEEDS_MIDI_OUTPUT FALSE
   IS_MIDI_EFFECT FALSE
-  EDITOR_WANTS_KEYBOARD_FOCUS FALSE
+  EDITOR_WANTS_KEYBOARD_FOCUS TRUE
   VST3_CATEGORIES "Instrument|Sampler"
   FORMATS VST3)
 
 target_sources(PadsWorshipVST3 PRIVATE
+  Source/NoteInput.cpp
   Source/PadCatalog.cpp
   Source/PadLayer.cpp
   Source/PluginEditor.cpp

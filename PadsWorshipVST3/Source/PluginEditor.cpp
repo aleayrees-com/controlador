@@ -1,4 +1,5 @@
 #include "PluginEditor.h"
+#include "NoteInput.h"
 
 namespace pads
 {
@@ -29,14 +30,12 @@ void PadsWorshipEditor::configureHeader()
         juce::dontSendNotification);
     subtitle.setColour(juce::Label::textColourId, juce::Colour(0xffaeb8d0));
     toneLabel.setText("TOM GLOBAL", juce::dontSendNotification);
+    noteLabel.setText("NOTA", juce::dontSendNotification);
     transitionLabel.setText(juce::String::fromUTF8("TRANSIÇÃO"), juce::dontSendNotification);
-    for (auto* label : { &toneLabel, &transitionLabel })
+    for (auto* label : { &toneLabel, &noteLabel, &transitionLabel })
         label->setColour(juce::Label::textColourId, juce::Colour(0xffaeb8d0));
-    int index = 1;
-    for (const auto& name : Catalog::getToneNames())
-        tone.addItem(name, index++);
-    toneAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(
-        processor.parameters, "tone", tone);
+    configureToneList();
+    configureNoteEntry();
     transition.setSliderStyle(juce::Slider::LinearHorizontal);
     transition.setTextBoxStyle(juce::Slider::TextBoxRight, false, 60, 24);
     transition.setRange(1, 10, 0.1);
@@ -47,12 +46,99 @@ void PadsWorshipEditor::configureHeader()
     credit.setText("PADS CRIADOS POR ALEXANDRE AYRES", juce::dontSendNotification);
     credit.setColour(juce::Label::textColourId, juce::Colour(0xff8d99b4));
     status.setColour(juce::Label::textColourId, juce::Colour(0xff8d99b4));
-    const std::array<juce::Component*, 9> components {
-        &title, &subtitle, &toneLabel, &transitionLabel, &tone,
-        &transition, &stopAll, &credit, &status
+    const std::array<juce::Component*, 11> components {
+        &title, &subtitle, &toneLabel, &noteLabel, &transitionLabel,
+        &toneButton, &noteInput, &transition, &stopAll, &credit, &status
     };
     for (auto* component : components)
         addAndMakeVisible(component);
+    addChildComponent(toneList);
+}
+
+void PadsWorshipEditor::configureToneList()
+{
+    toneButton.setComponentID("toneButton");
+    toneButton.setColour(juce::TextButton::buttonColourId, juce::Colour(0xff26333a));
+    toneButton.onClick = [this]
+    {
+        toneList.setVisible(!toneList.isVisible());
+        if (toneList.isVisible())
+            toneList.toFront(true);
+    };
+    toneList.setComponentID("toneList");
+    toneList.setModel(this);
+    toneList.setRowHeight(30);
+    toneList.setOutlineThickness(1);
+    toneList.setColour(juce::ListBox::backgroundColourId, juce::Colour(0xff26333a));
+    toneList.setColour(juce::ListBox::outlineColourId, juce::Colour(0xff647287));
+}
+
+void PadsWorshipEditor::configureNoteEntry()
+{
+    noteInput.setMultiLine(false);
+    noteInput.setReturnKeyStartsNewLine(false);
+    noteInput.setWantsKeyboardFocus(true);
+    noteInput.setSelectAllWhenFocused(true);
+    noteInput.setInputRestrictions(3);
+    noteInput.setTextToShowWhenEmpty("C#", juce::Colour(0xff8d99b4));
+    noteInput.setTooltip("Digite C, D#, Bb etc. e pressione Enter");
+    noteInput.setColour(juce::TextEditor::backgroundColourId, juce::Colour(0xff222637));
+    noteInput.setColour(juce::TextEditor::textColourId, juce::Colours::white);
+    noteInput.setColour(juce::TextEditor::outlineColourId, juce::Colour(0xff454b62));
+    noteInput.onReturnKey = [this] { applyTypedNote(); };
+    noteInput.onEscapeKey = [this] { noteInput.clear(); noteInput.giveAwayKeyboardFocus(); };
+}
+
+void PadsWorshipEditor::applyTypedNote()
+{
+    const auto entered = noteInput.getText();
+    const auto toneIndex = toneIndexForNote(entered);
+    if (!toneIndex.has_value())
+    {
+        processor.reportLoadError(juce::String::fromUTF8("Nota inválida: ")
+            + entered + ". Use A-G, # ou b.");
+        noteInput.selectAll();
+        return;
+    }
+    setToneIndex(*toneIndex);
+    noteInput.clear();
+    noteInput.giveAwayKeyboardFocus();
+}
+
+void PadsWorshipEditor::setToneIndex(int index)
+{
+    if (index < 0 || index >= Catalog::getToneNames().size())
+        return;
+    auto* parameter = processor.parameters.getParameter("tone");
+    parameter->beginChangeGesture();
+    parameter->setValueNotifyingHost(parameter->convertTo0to1(static_cast<float>(index)));
+    parameter->endChangeGesture();
+    toneList.setVisible(false);
+}
+
+int PadsWorshipEditor::getNumRows()
+{
+    return Catalog::getToneNames().size();
+}
+
+void PadsWorshipEditor::paintListBoxItem(int row, juce::Graphics& graphics,
+    int width, int height, bool selected)
+{
+    graphics.fillAll(juce::Colour(selected ? 0xff365267 : 0xff26333a));
+    graphics.setColour(juce::Colours::white);
+    graphics.setFont(juce::FontOptions(16.0f));
+    graphics.drawText(Catalog::getToneNames()[row], 10, 0, width - 16, height,
+        juce::Justification::centredLeft);
+}
+
+void PadsWorshipEditor::listBoxItemClicked(int row, const juce::MouseEvent&)
+{
+    setToneIndex(row);
+}
+
+void PadsWorshipEditor::returnKeyPressed(int row)
+{
+    setToneIndex(row);
 }
 
 void PadsWorshipEditor::configureChannels()
@@ -115,8 +201,12 @@ void PadsWorshipEditor::resized()
 {
     title.setBounds(26, 20, 350, 42);
     subtitle.setBounds(26, 62, 560, 24);
-    toneLabel.setBounds(660, 20, 125, 20);
-    tone.setBounds(660, 45, 125, 38);
+    toneLabel.setBounds(610, 20, 90, 20);
+    toneButton.setBounds(610, 45, 80, 38);
+    // A lista fica dentro do editor para não ser cortada pela borda da tela.
+    toneList.setBounds(610, 85, 105, 250);
+    noteLabel.setBounds(700, 20, 90, 20);
+    noteInput.setBounds(700, 45, 88, 38);
     transitionLabel.setBounds(800, 20, 110, 20);
     transition.setBounds(800, 45, 120, 38);
     stopAll.setBounds(928, 45, 90, 38);
@@ -136,6 +226,9 @@ void PadsWorshipEditor::resized()
 void PadsWorshipEditor::timerCallback()
 {
     status.setText(processor.getStatus(), juce::dontSendNotification);
+    const auto index = juce::jlimit(0, 11,
+        juce::roundToInt(processor.parameters.getRawParameterValue("tone")->load()));
+    toneButton.setButtonText(Catalog::getToneNames()[index] + "  v");
     for (auto& button : playButtons)
     {
         const auto playing = button.getToggleState();

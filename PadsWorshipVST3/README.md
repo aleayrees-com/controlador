@@ -15,6 +15,8 @@ botões TOCAR/PARAR funcionam independentemente do transporte do projeto.
 ## Controles
 
 - Quatro tipos de pad, faders independentes, tom global e PARAR TUDO.
+- A lista de tons abre dentro do VST e pode ser rolada. Digite uma nota no campo
+  NOTA (por exemplo C, F# ou Bb) e pressione Enter para mudar o tom global.
 - Troca de tom ou tipo enquanto toca: MP3 antigo continua até o novo estar
   pronto; então ocorre crossfade ajustável entre 1 e 10 segundos (padrão 3).
 - PARAR/PARAR TUDO: fade-out de 3 segundos.
@@ -35,4 +37,4 @@ package-portable.ps1 para incluir a biblioteca e criar o ZIP.
 
 O nome de alguns MP3s usa Csus, Dsus etc. O seletor conserva o mapeamento
 herdado do aplicativo Windows (rótulos C#, D# etc.). Confirme a nomenclatura
-musical com a criadora dos pads antes de mudar esses rótulos.
+musical antes de mudar esses rótulos.
