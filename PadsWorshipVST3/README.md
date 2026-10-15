@@ -27,12 +27,21 @@ botões TOCAR/PARAR funcionam independentemente do transporte do projeto.
 
 ## Drum pads
 
-Abra a aba DRUM PADS. Os 12 blocos correspondem, nesta ordem, às teclas
+Os drum pads ficam acima dos quatro faders, na mesma tela. Os 12 blocos correspondem, nesta ordem, às teclas
 `1 2 3 4 5 6 7 8 9 0 - =` do computador. Clique em SOM em cada bloco para
-escolher manualmente um WAV ou MP3. Clique no bloco ou pressione sua tecla
-com a janela do VST em foco: o sample toca uma vez desde o início e o bloco
-acende. O volume geral dos drums é independente dos quatro faders de pads.
-PARAR TUDO também interrompe os samples em execução.
+escolher manualmente um WAV ou MP3. Clique em ARMAR DRUMS para liberar os blocos.
+As teclas funcionam com o REAPER em primeiro plano, mesmo que o VST esteja
+fechado ou outro plugin esteja à frente; o teclado numérico também aceita os
+dígitos. CTRL, ALT e tecla Windows não disparam sons. Com a trava ativa, os
+drums não tocam. Travar interrompe todos os samples e loops em execução.
+
+Clique em ATRIBUIR LOOP para abrir o modo de atribuição. Os blocos mudam de cor;
+clique em cada bloco para marcar ou desmarcar seu loop (amarelo neon). Clique
+em FECHAR LOOP para voltar à execução. Em execução, azul indica repouso e
+vermelho neon indica som tocando. Um bloco com loop liga no primeiro toque e
+desliga no segundo; os demais tocam uma vez desde o início. O volume geral dos
+drums é independente dos quatro faders. PARAR TUDO interrompe também os drums.
+O modo de atribuição trava os drums; é preciso armá-los novamente ao sair.
 
 Os samples escolhidos são copiados para a biblioteca local do plugin. O projeto
 do REAPER salva as atribuições, mas o VST3 sozinho não leva esses arquivos para

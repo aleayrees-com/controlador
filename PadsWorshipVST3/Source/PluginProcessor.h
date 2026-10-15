@@ -4,6 +4,7 @@
 #include "PadLayer.h"
 #include "DrumSampleBank.h"
 #include "DrumPlayback.h"
+#include "DrumKeyboardCapture.h"
 #include <array>
 #include <atomic>
 
@@ -37,6 +38,12 @@ public:
     bool importDrumKit(const juce::File& zip, juce::String& error);
     /** Starts a drum sample from zero; e.g. triggerDrum(0). */
     void triggerDrum(int slot);
+    /** Sets one block's repeat assignment; e.g. setDrumLoop(0, true). */
+    bool setDrumLoop(int slot, bool enabled);
+    /** Arms or locks all drums; e.g. setDrumArmed(false). */
+    void setDrumArmed(bool enabled);
+    /** Reads the safety lock; e.g. isDrumArmed(). */
+    bool isDrumArmed() const;
     /** Reports whether a block should glow; e.g. isDrumPlaying(0). */
     bool isDrumPlaying(int slot) const;
 
@@ -65,6 +72,8 @@ private:
     std::array<Layer, 4> layers;
     DrumSampleBank drumBank;
     DrumPlayback drumPlayback;
+    WindowsDrumKeySource drumKeys;
+    DrumKeyboardCapture drumCapture;
     std::array<std::atomic<float>*, 4> gainParameters {};
     std::atomic<float>* drumGainParameter = nullptr;
     std::array<std::atomic<uint64_t>, 4> loadVersions {};

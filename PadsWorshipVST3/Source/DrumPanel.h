@@ -13,6 +13,8 @@ public:
     void resized() override;
     void mouseDown(const juce::MouseEvent&) override;
     void refresh();
+    /** Changes click behavior between playback and loop assignment; e.g. setAssignmentMode(true). */
+    void setAssignmentMode(bool enabled);
     std::function<void()> onChoose;
 
 private:
@@ -20,6 +22,10 @@ private:
     int slot;
     juce::String key;
     juce::TextButton choose { "SOM" };
+    bool assignmentMode = false;
+    void paintBackground(juce::Graphics& graphics, bool lit, bool loop) const;
+    void paintIdentity(juce::Graphics& graphics, bool loop) const;
+    void paintLoopMarker(juce::Graphics& graphics, bool loop) const;
 };
 
 class DrumPanel final : public juce::Component, private juce::Timer
@@ -32,6 +38,8 @@ public:
 private:
     PadsWorshipProcessor& processor;
     std::array<std::unique_ptr<DrumBlock>, DrumSampleBank::slotCount> blocks;
+    juce::TextButton armButton { "ARMAR DRUMS" };
+    juce::TextButton loopButton { "ATRIBUIR LOOP" };
     juce::TextButton exportButton { "EXPORTAR KIT" };
     juce::TextButton importButton { "IMPORTAR KIT" };
     juce::Label volumeLabel;
@@ -40,6 +48,9 @@ private:
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> volumeAttachment;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> notebookAttachment;
     std::unique_ptr<juce::FileChooser> chooser;
+    bool assignmentMode = false;
+    void setLoopAssignmentMode(bool enabled);
+    void refreshArmButton();
     void chooseSample(int slot);
     void exportKit();
     void importKit();

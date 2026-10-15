@@ -15,29 +15,64 @@ DrumBlock::DrumBlock(PadsWorshipProcessor& owner, int index, juce::String trigge
 void DrumBlock::paint(juce::Graphics& graphics)
 {
     const auto lit = processor.isDrumPlaying(slot);
-    const auto background = juce::Colour(lit ? 0xffb54d57 : 0xff242936);
-    graphics.setColour(background);
+    const auto loop = processor.getDrumSample(slot).loop;
+    paintBackground(graphics, lit, loop);
+    paintIdentity(graphics, loop);
+    paintLoopMarker(graphics, loop);
+}
+
+void DrumBlock::paintBackground(juce::Graphics& graphics, bool lit, bool loop) const
+{
+    const auto neonYellow = assignmentMode && loop;
+    const auto fill = neonYellow ? 0xfff6db13 : lit ? 0xffeb244d
+        : assignmentMode ? 0xff514619 : 0xff17478a;
+    const auto border = neonYellow ? 0xffffff7a : lit ? 0xffff7894
+        : assignmentMode ? 0xffd9b732 : 0xff58aaff;
+    graphics.setColour(juce::Colour(fill));
     graphics.fillRoundedRectangle(getLocalBounds().toFloat().reduced(2), 9.0f);
-    graphics.setColour(juce::Colour(lit ? 0xffffc1a4 : 0xff65718b));
+    graphics.setColour(juce::Colour(border));
     graphics.drawRoundedRectangle(getLocalBounds().toFloat().reduced(2), 9.0f, 2.0f);
-    graphics.setColour(juce::Colours::white);
-    graphics.setFont(juce::FontOptions(24.0f, juce::Font::bold));
-    graphics.drawText(key, 4, 13, getWidth() - 8, 34, juce::Justification::centred);
+}
+
+void DrumBlock::paintIdentity(juce::Graphics& graphics, bool loop) const
+{
+    graphics.setColour(assignmentMode && loop ? juce::Colours::black : juce::Colours::white);
+    graphics.setFont(juce::FontOptions(21.0f, juce::Font::bold));
+    graphics.drawText(key, 4, 6, getWidth() - 8, 28, juce::Justification::centred);
     const auto name = processor.getDrumSample(slot).label;
-    graphics.setFont(juce::FontOptions(12.0f));
+    graphics.setFont(juce::FontOptions(11.0f));
     graphics.drawFittedText(name.isNotEmpty() ? name : "SEM SOM",
-        7, 60, getWidth() - 14, 58, juce::Justification::centred, 3);
+        5, 38, getWidth() - 10, 34, juce::Justification::centred, 2);
+}
+
+void DrumBlock::paintLoopMarker(juce::Graphics& graphics, bool loop) const
+{
+    if (!loop)
+        return;
+    graphics.setColour(assignmentMode ? juce::Colours::black : juce::Colour(0xffffe548));
+    graphics.setFont(juce::FontOptions(10.0f, juce::Font::bold));
+    graphics.drawText("LOOP", 4, 75, getWidth() - 8, 15, juce::Justification::centred);
 }
 
 void DrumBlock::resized()
 {
-    choose.setBounds(6, getHeight() - 42, getWidth() - 12, 30);
+    choose.setBounds(5, getHeight() - 30, getWidth() - 10, 24);
 }
 
 void DrumBlock::mouseDown(const juce::MouseEvent&)
 {
     grabKeyboardFocus();
-    processor.triggerDrum(slot);
+    if (assignmentMode)
+        processor.setDrumLoop(slot, !processor.getDrumSample(slot).loop);
+    else
+        processor.triggerDrum(slot);
+    repaint();
+}
+
+void DrumBlock::setAssignmentMode(bool enabled)
+{
+    assignmentMode = enabled;
+    choose.setVisible(!enabled);
     repaint();
 }
 
@@ -57,6 +92,10 @@ DrumPanel::DrumPanel(PadsWorshipProcessor& owner) : processor(owner)
     }
     exportButton.onClick = [this] { exportKit(); };
     importButton.onClick = [this] { importKit(); };
+    armButton.setClickingTogglesState(true);
+    armButton.onClick = [this] { processor.setDrumArmed(armButton.getToggleState()); };
+    loopButton.setClickingTogglesState(true);
+    loopButton.onClick = [this] { setLoopAssignmentMode(loopButton.getToggleState()); };
     volumeLabel.setText("VOLUME DRUMS", juce::dontSendNotification);
     volumeLabel.setColour(juce::Label::textColourId, juce::Colours::white);
     drumVolume.setSliderStyle(juce::Slider::LinearHorizontal);
@@ -69,18 +108,29 @@ DrumPanel::DrumPanel(PadsWorshipProcessor& owner) : processor(owner)
         processor.parameters, "followWindows", followNotebook);
     addAndMakeVisible(exportButton);
     addAndMakeVisible(importButton);
+    addAndMakeVisible(armButton);
+    addAndMakeVisible(loopButton);
     addAndMakeVisible(volumeLabel);
     addAndMakeVisible(drumVolume);
     addAndMakeVisible(followNotebook);
+    setLoopAssignmentMode(false);
+    refreshArmButton();
     startTimerHz(12);
 }
 
 void DrumPanel::paint(juce::Graphics& graphics)
 {
+    graphics.setColour(juce::Colour(0xff171b2a));
+    graphics.fillRoundedRectangle(getLocalBounds().toFloat(), 10.0f);
+    graphics.setColour(juce::Colour(0xff364362));
+    graphics.drawRoundedRectangle(getLocalBounds().toFloat().reduced(0.5f), 10.0f, 1.0f);
     graphics.setColour(juce::Colour(0xffaeb8d0));
-    graphics.setFont(juce::FontOptions(16.0f));
-    graphics.drawText("Clique em SOM para escolher um arquivo. Clique no bloco ou use a tecla indicada para tocar.",
-        8, 16, getWidth() - 16, 30, juce::Justification::centredLeft);
+    graphics.setFont(juce::FontOptions(13.0f));
+    const auto instruction = assignmentMode
+        ? "MODO LOOP: clique nos blocos para marcar ou desmarcar."
+        : "DRUM PADS: escolha SOM, arme e toque com 1-0, - e =.";
+    graphics.drawText(instruction,
+        9, 4, getWidth() - 18, 22, juce::Justification::centredLeft);
 }
 
 void DrumPanel::resized()
@@ -88,16 +138,42 @@ void DrumPanel::resized()
     const auto gap = 4;
     const auto width = (getWidth() - 16 - gap * 11) / 12;
     for (int slot = 0; slot < DrumSampleBank::slotCount; ++slot)
-        blocks[static_cast<size_t>(slot)]->setBounds(8 + slot * (width + gap), 74, width, 180);
-    exportButton.setBounds(8, 290, 150, 38);
-    importButton.setBounds(170, 290, 150, 38);
-    volumeLabel.setBounds(getWidth() - 312, 288, 132, 38);
-    drumVolume.setBounds(getWidth() - 180, 288, 172, 38);
-    followNotebook.setBounds(8, 348, 320, 36);
+        blocks[static_cast<size_t>(slot)]->setBounds(8 + slot * (width + gap), 64, width, 125);
+    armButton.setBounds(8, 28, 122, 30);
+    loopButton.setBounds(136, 28, 120, 30);
+    exportButton.setBounds(262, 28, 130, 30);
+    importButton.setBounds(398, 28, 130, 30);
+    volumeLabel.setBounds(getWidth() - 317, 28, 133, 30);
+    drumVolume.setBounds(getWidth() - 184, 28, 176, 30);
+    followNotebook.setBounds(8, 196, 320, 26);
+}
+
+void DrumPanel::setLoopAssignmentMode(bool enabled)
+{
+    assignmentMode = enabled;
+    if (enabled)
+        processor.setDrumArmed(false);
+    armButton.setEnabled(!enabled);
+    for (auto& block : blocks)
+        block->setAssignmentMode(enabled);
+    loopButton.setButtonText(enabled ? "FECHAR LOOP" : "ATRIBUIR LOOP");
+    loopButton.setColour(juce::TextButton::buttonColourId,
+        juce::Colour(enabled ? 0xffbda400 : 0xff38275d));
+    repaint();
+}
+
+void DrumPanel::refreshArmButton()
+{
+    const auto armed = processor.isDrumArmed();
+    armButton.setToggleState(armed, juce::dontSendNotification);
+    armButton.setButtonText(armed ? "TRAVAR DRUMS" : "ARMAR DRUMS");
+    armButton.setColour(juce::TextButton::buttonColourId,
+        juce::Colour(armed ? 0xff862944 : 0xff246d73));
 }
 
 void DrumPanel::chooseSample(int slot)
 {
+    processor.setDrumArmed(false);
     const auto home = juce::File::getSpecialLocation(juce::File::userHomeDirectory);
     const auto samples = home.getChildFile("Downloads/PRODUÇAO/SAMPLES");
     chooser = std::make_unique<juce::FileChooser>("Escolha o som do bloco",
@@ -121,6 +197,7 @@ void DrumPanel::chooseSample(int slot)
 
 void DrumPanel::exportKit()
 {
+    processor.setDrumArmed(false);
     chooser = std::make_unique<juce::FileChooser>("Exportar kit de drums",
         juce::File::getSpecialLocation(juce::File::userDocumentsDirectory)
             .getChildFile("Pads Worship Drums.zip"), "*.zip");
@@ -143,6 +220,7 @@ void DrumPanel::exportKit()
 
 void DrumPanel::importKit()
 {
+    processor.setDrumArmed(false);
     chooser = std::make_unique<juce::FileChooser>("Importar kit de drums",
         juce::File::getSpecialLocation(juce::File::userDocumentsDirectory), "*.zip");
     juce::Component::SafePointer<DrumPanel> safe(this);
@@ -163,6 +241,7 @@ void DrumPanel::importKit()
 
 void DrumPanel::timerCallback()
 {
+    refreshArmButton();
     if (!isVisible())
         return;
     for (auto& block : blocks)

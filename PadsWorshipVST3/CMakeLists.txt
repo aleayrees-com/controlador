@@ -32,6 +32,7 @@ juce_add_plugin(PadsWorshipVST3
 
 target_sources(PadsWorshipVST3 PRIVATE
   Source/DrumPlayback.cpp
+  Source/DrumKeyboardCapture.cpp
   Source/DrumKeys.cpp
   Source/DrumPanel.cpp
   Source/DrumSampleBank.cpp
@@ -54,6 +55,9 @@ target_link_libraries(PadsWorshipVST3 PRIVATE
   juce::juce_recommended_config_flags
   juce::juce_recommended_lto_flags
   juce::juce_recommended_warning_flags)
+if(WIN32)
+  target_link_libraries(PadsWorshipVST3 PRIVATE user32)
+endif()
 juce_generate_juce_header(PadsWorshipVST3)
 
 option(PADS_BUILD_SMOKE "Build VST3 host smoke check" OFF)
@@ -61,6 +65,7 @@ if(PADS_BUILD_SMOKE)
   juce_add_console_app(PadsWorshipSmoke PRODUCT_NAME "Pads Worship Smoke")
   target_sources(PadsWorshipSmoke PRIVATE
     Source/DrumKeys.cpp
+    Source/DrumKeyboardCapture.cpp
     Source/DrumPlayback.cpp
     Source/DrumSampleBank.cpp
     Tests/DrumSmoke.cpp
@@ -77,5 +82,8 @@ if(PADS_BUILD_SMOKE)
     juce::juce_audio_utils
     juce::juce_recommended_config_flags
     juce::juce_recommended_warning_flags)
+  if(WIN32)
+    target_link_libraries(PadsWorshipSmoke PRIVATE user32)
+  endif()
   juce_generate_juce_header(PadsWorshipSmoke)
 endif()

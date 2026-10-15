@@ -76,7 +76,8 @@ PadsWorshipProcessor::PadsWorshipProcessor()
     : AudioProcessor(BusesProperties().withOutput("Stereo", juce::AudioChannelSet::stereo(), true)),
       parameters(*this, nullptr, "PadsState", createLayout(catalog)),
       drumBank(juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
-          .getChildFile("Pads Worship").getChildFile("DrumSamples"))
+          .getChildFile("Pads Worship").getChildFile("DrumSamples")),
+      drumCapture(drumKeys, [this](int slot) { triggerDrum(slot); })
 {
     readerThread.startThread();
     for (int slot = 0; slot < 4; ++slot)
@@ -129,6 +130,7 @@ bool PadsWorshipProcessor::exportDrumKit(const juce::File& zip, juce::String& er
 
 bool PadsWorshipProcessor::importDrumKit(const juce::File& zip, juce::String& error)
 {
+    setDrumArmed(false);
     if (!drumBank.importKit(zip, error))
         return false;
     loadDrumSounds();
@@ -150,7 +152,30 @@ void PadsWorshipProcessor::loadDrumSounds()
 
 void PadsWorshipProcessor::triggerDrum(int slot)
 {
-    drumPlayback.trigger(slot);
+    if (!isDrumArmed())
+        return;
+    drumPlayback.trigger(slot, drumBank.sample(slot).loop);
+}
+
+bool PadsWorshipProcessor::setDrumLoop(int slot, bool enabled)
+{
+    if (!drumBank.setLoop(slot, enabled))
+        return false;
+    drumPlayback.stop(slot);
+    updateHostDisplay(ChangeDetails().withNonParameterStateChanged(true));
+    return true;
+}
+
+void PadsWorshipProcessor::setDrumArmed(bool enabled)
+{
+    drumCapture.setArmed(enabled);
+    if (!enabled)
+        drumPlayback.stopAll();
+}
+
+bool PadsWorshipProcessor::isDrumArmed() const
+{
+    return drumCapture.isArmed();
 }
 
 bool PadsWorshipProcessor::isDrumPlaying(int slot) const
@@ -330,6 +355,7 @@ void PadsWorshipProcessor::setStateInformation(const void* data, int size)
     const auto xml = getXmlFromBinary(data, size);
     if (xml == nullptr)
         return;
+    setDrumArmed(false);
     auto state = juce::ValueTree::fromXml(*xml);
     const auto kit = state.getChildWithName("DrumKit");
     drumBank.restoreState(kit);

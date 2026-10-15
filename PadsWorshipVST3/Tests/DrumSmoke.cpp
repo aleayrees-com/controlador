@@ -2,6 +2,7 @@
 #include "../Source/DrumSampleBank.h"
 #include "../Source/DrumPlayback.h"
 #include "../Source/DrumKeys.h"
+#include "../Source/DrumKeyboardCapture.h"
 #include <cmath>
 #include <stdexcept>
 
@@ -45,14 +46,14 @@ void verifyOneShot(const juce::File& file)
     playback.prepare(44100, 512);
     if (!playback.load(0, file))
         throw std::runtime_error("Nao carregou sample: " + file.getFullPathName().toStdString());
-    playback.trigger(0);
+    playback.trigger(0, false);
     if (renderDrumEnergy(playback, 40, 0.8f) <= 0)
         throw std::runtime_error("Sample carregado nao produziu audio: "
             + file.getFullPathName().toStdString());
-    playback.trigger(0);
+    playback.trigger(0, false);
     if (renderDrumEnergy(playback, 4, 0.8f) <= 0)
         throw std::runtime_error("Sample nao reiniciou: " + file.getFullPathName().toStdString());
-    playback.trigger(0);
+    playback.trigger(0, false);
     if (renderDrumEnergy(playback, 4, 0.0f) != 0)
         throw std::runtime_error("Volume zero nao silenciou: "
             + file.getFullPathName().toStdString());
@@ -60,6 +61,59 @@ void verifyOneShot(const juce::File& file)
     if (renderDrumEnergy(playback, 4, 0.8f) != 0)
         throw std::runtime_error("PARAR TUDO nao parou o sample: "
             + file.getFullPathName().toStdString());
+}
+
+void verifyLoop(const juce::File& file)
+{
+    pads::DrumPlayback playback;
+    playback.prepare(44100, 512);
+    if (!playback.load(0, file))
+        throw std::runtime_error("Nao carregou loop: " + file.getFullPathName().toStdString());
+    if (playback.trigger(0, true) != pads::DrumTriggerResult::started
+        || renderDrumEnergy(playback, 40, 0.8f) <= 0)
+        throw std::runtime_error("Loop nao repetiu: " + file.getFullPathName().toStdString());
+    if (playback.trigger(0, true) != pads::DrumTriggerResult::stopped
+        || renderDrumEnergy(playback, 4, 0.8f) != 0)
+        throw std::runtime_error("Loop nao parou: " + file.getFullPathName().toStdString());
+}
+
+class FakeDrumKeySource final : public pads::DrumKeySource
+{
+public:
+    bool foreground = false;
+    bool shortcut = false;
+    uint16_t down = 0;
+    bool hostForeground() const override { return foreground; }
+    uint16_t pressedSlots() const override { return down; }
+    bool shortcutHeld() const override { return shortcut; }
+};
+
+void verifyKeyboardCapture()
+{
+    FakeDrumKeySource keys;
+    int hits = 0;
+    pads::DrumKeyboardCapture capture(keys, [&](int slot) { hits += slot + 1; }, false);
+    capture.setArmed(true);
+    keys.down = 1;
+    capture.pollOnce();
+    keys.foreground = true;
+    capture.pollOnce();
+    if (hits != 0)
+        throw std::runtime_error("Tecla pressionada antes do REAPER disparou");
+    keys.down = 0;
+    capture.pollOnce();
+    keys.down = 1;
+    capture.pollOnce();
+    capture.pollOnce();
+    if (hits != 1)
+        throw std::runtime_error("Captura de tecla repetiu ou falhou");
+    capture.setArmed(false);
+    keys.down = 0;
+    capture.pollOnce();
+    keys.down = 1;
+    capture.pollOnce();
+    if (hits != 1)
+        throw std::runtime_error("Trava nao bloqueou tecla");
 }
 }
 
@@ -79,13 +133,17 @@ void verifyDrumWorkflow()
     juce::String error;
     if (!original.assign(0, wav, error))
         throw std::runtime_error(error.toStdString());
+    original.setLoop(0, true);
     const auto zip = folder.getChildFile("kit.zip");
     if (!original.exportKit(zip, error))
         throw std::runtime_error(error.toStdString());
     pads::DrumSampleBank imported(folder.getChildFile("imported"));
-    if (!imported.importKit(zip, error) || imported.sample(0).label != "kick")
+    if (!imported.importKit(zip, error) || imported.sample(0).label != "kick"
+        || !imported.sample(0).loop)
         throw std::runtime_error("Kit importado incorretamente: " + error.toStdString());
     verifyOneShot(imported.fileFor(0));
+    verifyLoop(imported.fileFor(0));
+    verifyKeyboardCapture();
     if (folder.getParentDirectory() == temp)
         folder.deleteRecursively();
 }

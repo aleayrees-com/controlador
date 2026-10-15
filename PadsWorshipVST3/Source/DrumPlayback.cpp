@@ -16,18 +16,27 @@ bool DrumVoice::load(const juce::File& file, juce::TimeSliceThread& thread,
     transport.setSource(source.get(), 32768, &thread, reader->sampleRate, 2);
     transport.prepareToPlay(blockSize, sampleRate);
     silenced = false;
+    loopActive = false;
     return true;
 }
 
-bool DrumVoice::trigger()
+DrumTriggerResult DrumVoice::trigger(bool loopEnabled)
 {
     const juce::ScopedLock guard(voiceLock);
     if (source == nullptr)
-        return false;
+        return DrumTriggerResult::unavailable;
+    if (loopEnabled && loopActive && !silenced)
+    {
+        silenced = true;
+        loopActive = false;
+        return DrumTriggerResult::stopped;
+    }
+    source->setLooping(loopEnabled);
     silenced = false;
+    loopActive = loopEnabled;
     transport.setPosition(0.0);
     transport.start();
-    return true;
+    return DrumTriggerResult::started;
 }
 
 void DrumVoice::renderChunk(juce::AudioBuffer<float>& output,
@@ -60,6 +69,7 @@ void DrumVoice::stop()
     const juce::ScopedLock guard(voiceLock);
     // Transport::stop waits for an audio callback; muting here keeps the UI responsive.
     silenced = true;
+    loopActive = false;
 }
 
 void DrumVoice::clear()
@@ -68,6 +78,7 @@ void DrumVoice::clear()
     transport.setSource(nullptr);
     source.reset();
     silenced = false;
+    loopActive = false;
 }
 
 void DrumVoice::prepare(double sampleRate, int blockSize)
@@ -104,11 +115,16 @@ bool DrumPlayback::load(int slot, const juce::File& file)
     return voices[static_cast<size_t>(slot)].load(file, readerThread, hostRate, hostBlock);
 }
 
-void DrumPlayback::trigger(int slot)
+DrumTriggerResult DrumPlayback::trigger(int slot, bool loopEnabled)
 {
-    if (slot >= 0 && slot < DrumSampleBank::slotCount)
-        if (voices[static_cast<size_t>(slot)].trigger())
-            triggeredAt[static_cast<size_t>(slot)].store(juce::Time::getMillisecondCounter());
+    if (slot < 0 || slot >= DrumSampleBank::slotCount)
+        return DrumTriggerResult::unavailable;
+    const auto index = static_cast<size_t>(slot);
+    const auto result = voices[index].trigger(loopEnabled);
+    if (result != DrumTriggerResult::unavailable)
+        triggeredAt[index].store(result == DrumTriggerResult::started
+            ? juce::Time::getMillisecondCounter() : 0);
+    return result;
 }
 
 void DrumPlayback::render(juce::AudioBuffer<float>& output, int samples, float gain)
@@ -132,6 +148,14 @@ void DrumPlayback::stopAll()
         voice.stop();
     for (auto& triggerTime : triggeredAt)
         triggerTime.store(0);
+}
+
+void DrumPlayback::stop(int slot)
+{
+    if (slot < 0 || slot >= DrumSampleBank::slotCount)
+        return;
+    voices[static_cast<size_t>(slot)].stop();
+    triggeredAt[static_cast<size_t>(slot)].store(0);
 }
 
 void DrumPlayback::clear(int slot)

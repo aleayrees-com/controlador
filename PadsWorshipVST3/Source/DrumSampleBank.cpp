@@ -35,7 +35,8 @@ bool DrumSampleBank::assign(int slot, const juce::File& source, juce::String& er
         return false;
     }
     const juce::ScopedLock guard(sampleLock);
-    samples[static_cast<size_t>(slot)] = { name, source.getFileNameWithoutExtension() };
+    auto& selected = samples[static_cast<size_t>(slot)];
+    selected = { name, source.getFileNameWithoutExtension(), selected.loop };
     return true;
 }
 
@@ -43,6 +44,15 @@ DrumSample DrumSampleBank::sample(int slot) const
 {
     const juce::ScopedLock guard(sampleLock);
     return slot >= 0 && slot < slotCount ? samples[static_cast<size_t>(slot)] : DrumSample {};
+}
+
+bool DrumSampleBank::setLoop(int slot, bool enabled)
+{
+    if (slot < 0 || slot >= slotCount)
+        return false;
+    const juce::ScopedLock guard(sampleLock);
+    samples[static_cast<size_t>(slot)].loop = enabled;
+    return true;
 }
 
 juce::File DrumSampleBank::fileFor(int slot) const
@@ -57,12 +67,11 @@ juce::ValueTree DrumSampleBank::saveState() const
     for (int slot = 0; slot < slotCount; ++slot)
     {
         const auto selected = sample(slot);
-        if (!validName(selected.fileName))
-            continue;
         juce::ValueTree child("Sample");
         child.setProperty("slot", slot, nullptr);
         child.setProperty("file", selected.fileName, nullptr);
         child.setProperty("label", selected.label, nullptr);
+        child.setProperty("loop", selected.loop, nullptr);
         state.addChild(child, -1, nullptr);
     }
     return state;
@@ -76,11 +85,14 @@ void DrumSampleBank::restoreState(const juce::ValueTree& saved)
     {
         const int slot = child.getProperty("slot", -1);
         const auto fileName = child.getProperty("file").toString();
-        if (slot < 0 || slot >= slotCount || !validName(fileName))
+        if (slot < 0 || slot >= slotCount)
             continue;
-        if (!folder.getChildFile(fileName).existsAsFile())
+        auto& selected = samples[static_cast<size_t>(slot)];
+        selected.loop = static_cast<bool>(child.getProperty("loop", false));
+        if (!validName(fileName) || !folder.getChildFile(fileName).existsAsFile())
             continue;
-        samples[static_cast<size_t>(slot)] = { fileName, child.getProperty("label").toString() };
+        selected.fileName = fileName;
+        selected.label = child.getProperty("label").toString();
     }
 }
 
@@ -151,16 +163,21 @@ bool DrumSampleBank::validateManifest(const juce::ValueTree& state,
             + " sons; esperado no máximo 12.";
         return false;
     }
+    std::array<bool, slotCount> seen {};
     for (const auto child : state)
     {
         const int slot = child.getProperty("slot", -1);
         const auto fileName = child.getProperty("file").toString();
-        if (!child.hasType("Sample") || slot < 0 || slot >= slotCount || !validName(fileName)
-            || archive.getIndexOfFileName("samples/" + fileName) < 0)
+        const auto hasFile = fileName.isNotEmpty();
+        if (!child.hasType("Sample") || slot < 0 || slot >= slotCount
+            || seen[static_cast<size_t>(slot)]
+            || (hasFile && (!validName(fileName)
+                || archive.getIndexOfFileName("samples/" + fileName) < 0)))
         {
             error = "Kit inválido: " + fileName + "; esperado slot 0-11 e samples/arquivo.";
             return false;
         }
+        seen[static_cast<size_t>(slot)] = true;
     }
     return true;
 }
@@ -173,7 +190,8 @@ bool DrumSampleBank::importKit(const juce::File& zip, juce::String& error)
         return false;
     for (const auto child : state)
     {
-        if (!extractSample(archive, child.getProperty("file").toString(), error))
+        const auto fileName = child.getProperty("file").toString();
+        if (fileName.isNotEmpty() && !extractSample(archive, fileName, error))
             return false;
     }
     restoreState(state);

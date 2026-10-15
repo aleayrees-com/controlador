@@ -38,10 +38,7 @@ private:
     juce::TextEditor noteInput;
     juce::Slider transition;
     juce::TextButton stopAll { "PARAR TUDO" };
-    juce::TextButton padsTab { "PADS CONTÍNUOS" };
-    juce::TextButton drumsTab { "DRUM PADS" };
     DrumPanel drumPanel;
-    bool drumView = false;
     std::array<juce::Label, 4> channelLabels;
     std::array<juce::ComboBox, 4> families;
     std::array<PadFader, 4> faders;
@@ -62,6 +59,5 @@ private:
     void listBoxItemClicked(int row, const juce::MouseEvent&) override;
     void returnKeyPressed(int row) override;
     void configureChannels();
-    void setDrumView(bool showDrums);
 };
 }

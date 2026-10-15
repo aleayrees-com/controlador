@@ -8,6 +8,7 @@ struct DrumSample
 {
     juce::String fileName;
     juce::String label;
+    bool loop = false;
 };
 
 class DrumSampleBank final
@@ -19,6 +20,8 @@ public:
     bool assign(int slot, const juce::File& source, juce::String& error);
     /** Returns the sound assigned to a block; e.g. sample(0). */
     DrumSample sample(int slot) const;
+    /** Sets repeat mode for one block; e.g. setLoop(0, true). */
+    bool setLoop(int slot, bool enabled);
     /** Resolves a stored sound inside the bank; e.g. fileFor(0). */
     juce::File fileFor(int slot) const;
     /** Serializes the selected sounds; e.g. saveState(). */
