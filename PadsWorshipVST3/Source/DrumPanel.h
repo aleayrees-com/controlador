@@ -16,6 +16,7 @@ public:
     /** Changes click behavior between playback and loop assignment; e.g. setAssignmentMode(true). */
     void setAssignmentMode(bool enabled);
     std::function<void()> onChoose;
+    std::function<void()> onRemove;
 
 private:
     PadsWorshipProcessor& processor;
@@ -52,6 +53,7 @@ private:
     void setLoopAssignmentMode(bool enabled);
     void refreshArmButton();
     void chooseSample(int slot);
+    void confirmRemoveSample(int slot);
     void exportKit();
     void importKit();
     void timerCallback() override;

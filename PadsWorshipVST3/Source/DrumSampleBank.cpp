@@ -55,6 +55,15 @@ bool DrumSampleBank::setLoop(int slot, bool enabled)
     return true;
 }
 
+bool DrumSampleBank::clear(int slot)
+{
+    if (slot < 0 || slot >= slotCount)
+        return false;
+    const juce::ScopedLock guard(sampleLock);
+    samples[static_cast<size_t>(slot)] = {};
+    return true;
+}
+
 juce::File DrumSampleBank::fileFor(int slot) const
 {
     const auto selected = sample(slot);

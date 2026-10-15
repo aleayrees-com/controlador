@@ -22,6 +22,8 @@ public:
     DrumSample sample(int slot) const;
     /** Sets repeat mode for one block; e.g. setLoop(0, true). */
     bool setLoop(int slot, bool enabled);
+    /** Removes one assignment without deleting its source file; e.g. clear(0). */
+    bool clear(int slot);
     /** Resolves a stored sound inside the bank; e.g. fileFor(0). */
     juce::File fileFor(int slot) const;
     /** Serializes the selected sounds; e.g. saveState(). */

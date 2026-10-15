@@ -115,6 +115,22 @@ void verifyKeyboardCapture()
     if (hits != 1)
         throw std::runtime_error("Trava nao bloqueou tecla");
 }
+
+void verifyRemovedAssignment(pads::DrumSampleBank& bank)
+{
+    const auto stored = bank.fileFor(0);
+    if (!stored.existsAsFile() || !bank.clear(0))
+        throw std::runtime_error("Nao removeu atribuicao do bloco 1");
+    const auto removed = bank.sample(0);
+    if (removed.fileName.isNotEmpty() || removed.label.isNotEmpty() || removed.loop)
+        throw std::runtime_error("Bloco 1 manteve som ou loop apos remocao");
+    if (!stored.existsAsFile())
+        throw std::runtime_error("Remocao apagou arquivo de audio da biblioteca");
+    pads::DrumSampleBank restored(stored.getParentDirectory());
+    restored.restoreState(bank.saveState());
+    if (restored.sample(0).fileName.isNotEmpty())
+        throw std::runtime_error("Som removido reapareceu ao restaurar projeto");
+}
 }
 
 void verifyDrumWorkflow()
@@ -144,6 +160,7 @@ void verifyDrumWorkflow()
     verifyOneShot(imported.fileFor(0));
     verifyLoop(imported.fileFor(0));
     verifyKeyboardCapture();
+    verifyRemovedAssignment(imported);
     if (folder.getParentDirectory() == temp)
         folder.deleteRecursively();
 }

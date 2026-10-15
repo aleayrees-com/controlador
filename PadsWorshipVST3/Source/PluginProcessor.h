@@ -32,6 +32,8 @@ public:
     DrumSample getDrumSample(int slot) const;
     /** Imports one selected sound; e.g. assignDrumSample(0, kick, error). */
     bool assignDrumSample(int slot, const juce::File& file, juce::String& error);
+    /** Clears one block while preserving source audio; e.g. removeDrumSample(0). */
+    bool removeDrumSample(int slot);
     /** Creates a shareable kit with selected sounds; e.g. exportDrumKit(zip, error). */
     bool exportDrumKit(const juce::File& zip, juce::String& error) const;
     /** Restores a shareable kit; e.g. importDrumKit(zip, error). */

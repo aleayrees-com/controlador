@@ -9,6 +9,8 @@ DrumBlock::DrumBlock(PadsWorshipProcessor& owner, int index, juce::String trigge
     setWantsKeyboardFocus(true);
     choose.setColour(juce::TextButton::buttonColourId, juce::Colour(0xff38275d));
     choose.onClick = [this] { if (onChoose) onChoose(); };
+    choose.addMouseListener(this, false);
+    choose.setTooltip("Clique direito para remover o som deste bloco.");
     addAndMakeVisible(choose);
 }
 
@@ -24,10 +26,11 @@ void DrumBlock::paint(juce::Graphics& graphics)
 void DrumBlock::paintBackground(juce::Graphics& graphics, bool lit, bool loop) const
 {
     const auto neonYellow = assignmentMode && loop;
+    const auto blocked = !processor.isDrumArmed();
     const auto fill = neonYellow ? 0xfff6db13 : lit ? 0xffeb244d
-        : assignmentMode ? 0xff514619 : 0xff17478a;
+        : assignmentMode ? 0xff514619 : blocked ? 0xff343b4d : 0xff17478a;
     const auto border = neonYellow ? 0xffffff7a : lit ? 0xffff7894
-        : assignmentMode ? 0xffd9b732 : 0xff58aaff;
+        : assignmentMode ? 0xffd9b732 : blocked ? 0xff768095 : 0xff58aaff;
     graphics.setColour(juce::Colour(fill));
     graphics.fillRoundedRectangle(getLocalBounds().toFloat().reduced(2), 9.0f);
     graphics.setColour(juce::Colour(border));
@@ -59,8 +62,15 @@ void DrumBlock::resized()
     choose.setBounds(5, getHeight() - 30, getWidth() - 10, 24);
 }
 
-void DrumBlock::mouseDown(const juce::MouseEvent&)
+void DrumBlock::mouseDown(const juce::MouseEvent& event)
 {
+    if (event.mods.isPopupMenu())
+    {
+        if (onRemove) onRemove();
+        return;
+    }
+    if (event.eventComponent == &choose)
+        return;
     grabKeyboardFocus();
     if (assignmentMode)
         processor.setDrumLoop(slot, !processor.getDrumSample(slot).loop);
@@ -87,6 +97,7 @@ DrumPanel::DrumPanel(PadsWorshipProcessor& owner) : processor(owner)
     {
         auto block = std::make_unique<DrumBlock>(processor, slot, drumKeyForSlot(slot));
         block->onChoose = [this, slot] { chooseSample(slot); };
+        block->onRemove = [this, slot] { confirmRemoveSample(slot); };
         addAndMakeVisible(*block);
         blocks[static_cast<size_t>(slot)] = std::move(block);
     }
@@ -129,7 +140,7 @@ void DrumPanel::paint(juce::Graphics& graphics)
     graphics.setFont(juce::FontOptions(13.0f));
     const auto instruction = assignmentMode
         ? "MODO LOOP: clique nos blocos para marcar ou desmarcar."
-        : "DRUM PADS: escolha SOM, ative e toque com 1-0, - e =.";
+        : "DRUM PADS: escolha SOM, ative e toque com 1-0, - e =. Clique direito para remover.";
     graphics.drawText(instruction,
         9, 4, getWidth() - 18, 22, juce::Justification::centredLeft);
 }
@@ -194,6 +205,28 @@ void DrumPanel::chooseSample(int slot)
                     + selected.getResult().getFileName());
             safe->blocks[static_cast<size_t>(slot)]->refresh();
         });
+}
+
+void DrumPanel::confirmRemoveSample(int slot)
+{
+    const auto sample = processor.getDrumSample(slot);
+    if (sample.fileName.isEmpty())
+        return;
+    const auto key = drumKeyForSlot(slot);
+    const auto message = "Remover \"" + sample.label + "\" do bloco " + key
+        + juce::String::fromUTF8("?\nO arquivo original não será apagado.");
+    const auto options = juce::MessageBoxOptions::makeOptionsOkCancel(
+        juce::MessageBoxIconType::WarningIcon, "Remover som", message,
+        "REMOVER", "CANCELAR", this);
+    juce::Component::SafePointer<DrumPanel> safe(this);
+    juce::AlertWindow::showAsync(options, [safe, slot, key](int result)
+    {
+        if (result != 1 || safe == nullptr)
+            return;
+        if (safe->processor.removeDrumSample(slot))
+            safe->processor.reportStatus("Som removido do bloco " + key);
+        safe->blocks[static_cast<size_t>(slot)]->refresh();
+    });
 }
 
 void DrumPanel::exportKit()

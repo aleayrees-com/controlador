@@ -123,6 +123,15 @@ bool PadsWorshipProcessor::assignDrumSample(int slot, const juce::File& file,
     return false;
 }
 
+bool PadsWorshipProcessor::removeDrumSample(int slot)
+{
+    if (!drumBank.clear(slot))
+        return false;
+    drumPlayback.clear(slot);
+    updateHostDisplay(ChangeDetails().withNonParameterStateChanged(true));
+    return true;
+}
+
 bool PadsWorshipProcessor::exportDrumKit(const juce::File& zip, juce::String& error) const
 {
     return drumBank.exportKit(zip, error);
