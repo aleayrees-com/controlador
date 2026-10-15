@@ -18,7 +18,9 @@ if exist "%juce%\CMakeLists.txt" (
 if errorlevel 1 exit /b %errorlevel%
 if "%PADS_BUILD_SMOKE%"=="1" (
   cmake --build "%root%\build\release" --target PadsWorshipVST3_VST3 PadsWorshipSmoke --parallel 4
-  exit /b %errorlevel%
+  if errorlevel 1 exit /b 1
+  exit /b 0
 )
 cmake --build "%root%\build\release" --target PadsWorshipVST3_VST3 --parallel 4
-exit /b %errorlevel%
+if errorlevel 1 exit /b 1
+exit /b 0

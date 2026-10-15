@@ -42,6 +42,8 @@ public:
     void triggerDrum(int slot);
     /** Sets one block's repeat assignment; e.g. setDrumLoop(0, true). */
     bool setDrumLoop(int slot, bool enabled);
+    /** Corrects the detected BPM for one loop; e.g. setDrumOriginalBpm(5, 108). */
+    bool setDrumOriginalBpm(int slot, float bpm);
     /** Arms or locks all drums; e.g. setDrumArmed(false). */
     void setDrumArmed(bool enabled);
     /** Reads the safety lock; e.g. isDrumArmed(). */
@@ -78,6 +80,7 @@ private:
     DrumKeyboardCapture drumCapture;
     std::array<std::atomic<float>*, 4> gainParameters {};
     std::atomic<float>* drumGainParameter = nullptr;
+    std::array<std::atomic<uint32_t>, DrumSampleBank::slotCount> pendingDrumTriggers {};
     std::array<std::atomic<uint64_t>, 4> loadVersions {};
     std::array<int, 4> lastFamilies { -1, -1, -1, -1 };
     std::array<bool, 4> lastPlay { false, false, false, false };
@@ -98,6 +101,9 @@ private:
     int parameterIndex(const juce::String& id) const;
     bool parameterEnabled(const juce::String& id) const;
     void loadDrumSounds();
+    void dispatchDrumTriggers();
+    void clearDrumTriggers();
+    double currentHostBpm() const;
     void refreshNotebookVolume();
 };
 }

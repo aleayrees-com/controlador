@@ -1,6 +1,7 @@
 #pragma once
 #include <JuceHeader.h>
 #include "PluginProcessor.h"
+#include "DrumAssignmentState.h"
 #include <array>
 
 namespace pads
@@ -17,6 +18,7 @@ public:
     void setAssignmentMode(bool enabled);
     std::function<void()> onChoose;
     std::function<void()> onRemove;
+    std::function<void(int)> onLoopChanged;
 
 private:
     PadsWorshipProcessor& processor;
@@ -40,18 +42,24 @@ private:
     PadsWorshipProcessor& processor;
     std::array<std::unique_ptr<DrumBlock>, DrumSampleBank::slotCount> blocks;
     juce::TextButton armButton { "ATIVAR DRUMS" };
-    juce::TextButton loopButton { "ATRIBUIR LOOP" };
+    juce::TextButton loopButton { "ATRIBUIR LOOP+BPM" };
     juce::TextButton exportButton { "EXPORTAR KIT" };
     juce::TextButton importButton { "IMPORTAR KIT" };
     juce::Label volumeLabel;
     juce::Slider drumVolume;
+    juce::Label bpmLabel;
+    juce::TextEditor bpmEditor;
     juce::ToggleButton followNotebook { "SEGUIR VOLUME DO NOTE (ASIO)" };
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> volumeAttachment;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> notebookAttachment;
     std::unique_ptr<juce::FileChooser> chooser;
     bool assignmentMode = false;
+    DrumAssignmentState assignmentState;
+    int selectedBpmSlot = -1;
     void setLoopAssignmentMode(bool enabled);
     void refreshArmButton();
+    void selectLoopBlock(int slot);
+    void applyOriginalBpm();
     void chooseSample(int slot);
     void confirmRemoveSample(int slot);
     void exportKit();

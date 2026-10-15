@@ -37,23 +37,32 @@ fechado ou outro plugin esteja à frente; o teclado numérico também aceita os
 dígitos. CTRL, ALT e tecla Windows não disparam sons. Com a trava ativa, os
 drums não tocam. Travar interrompe todos os samples e loops em execução.
 
-Clique em ATRIBUIR LOOP para abrir o modo de atribuição. Os blocos mudam de cor;
-clique em cada bloco para marcar ou desmarcar seu loop (amarelo neon). Clique
-em FECHAR LOOP para voltar à execução. Em execução, azul indica repouso e
+Clique em ATRIBUIR LOOP+BPM para abrir o modo de atribuição. Os blocos mudam de cor;
+clique em cada bloco para marcar ou desmarcar o loop com sincronização ao BPM
+do REAPER (amarelo neon). O plugin estima o BPM original do arquivo. Se a
+estimativa não corresponder ao sample, selecione o bloco e corrija o campo
+BPM ORIGINAL antes de fechar o modo. A duração muda sem alterar o pitch. Clique
+em FECHAR LOOP+BPM para voltar à execução. Se os drums estavam ativados antes
+da atribuição, voltam ativados ao sair. Em execução, azul indica repouso e
 vermelho neon indica som tocando. Um bloco com loop liga no primeiro toque e
 desliga no segundo; os demais tocam uma vez desde o início. O volume geral dos
 drums é independente dos quatro faders. PARAR TUDO interrompe também os drums.
-O modo de atribuição bloqueia os drums; é preciso ativá-los novamente ao sair.
+O modo de atribuição bloqueia os drums durante a edição.
 Com os drums bloqueados, os blocos ficam acinzentados.
 
 Os samples escolhidos são copiados para a biblioteca local do plugin. As
-atribuições dos blocos e a seleção de loop são salvas imediatamente em
+atribuições dos blocos, a seleção de loop e o BPM original são salvos imediatamente em
 `%APPDATA%\Pads Worship\DrumSamples\DrumKit.xml` e voltam ao abrir o REAPER,
 mesmo sem salvar o projeto. Projetos antigos fornecem as atribuições quando
 ainda não existe um kit local; depois disso, prevalece o kit local mais recente.
 O VST3 sozinho não leva esses arquivos para outro computador. Use EXPORTAR KIT
 para criar um ZIP com apenas os sons usados;
 no outro computador, instale o VST3 e use IMPORTAR KIT.
+
+A sincronização usa SoundTouch 2.4.1 como DLL separada, sob LGPL 2.1. A DLL,
+a licença e o código-fonte correspondente acompanham o pacote VST3 em
+`Contents\Resources\ThirdParty`. O código upstream está em
+https://codeberg.org/soundtouch/soundtouch (commit f738b1132ec1fd56efc90367898244cf52d9e6a5).
 
 Em DirectSound e outras saídas compartilhadas, o volume do notebook já atua
 no áudio do REAPER. Se usar ASIO ou uma saída que ignore o volume do Windows,

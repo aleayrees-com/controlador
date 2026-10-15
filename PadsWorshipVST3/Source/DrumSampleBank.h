@@ -9,6 +9,7 @@ struct DrumSample
     juce::String fileName;
     juce::String label;
     bool loop = false;
+    float originalBpm = 0.0f;
 };
 
 class DrumSampleBank final
@@ -22,6 +23,8 @@ public:
     DrumSample sample(int slot) const;
     /** Sets repeat mode for one block; e.g. setLoop(0, true). */
     bool setLoop(int slot, bool enabled, juce::String& error);
+    /** Overrides the detected tempo for one loop; e.g. setOriginalBpm(5, 108, error). */
+    bool setOriginalBpm(int slot, float bpm, juce::String& error);
     /** Removes one assignment without deleting its source file; e.g. clear(0). */
     bool clear(int slot, juce::String& error);
     /** Resolves a stored sound inside the bank; e.g. fileFor(0). */
@@ -46,6 +49,8 @@ private:
     void loadLocalKit();
     bool saveLocalKit(juce::String& error);
     bool updateSample(int slot, DrumSample next, juce::String& error);
+    float estimateBpm(const juce::File& file) const;
+    void upgradeLoopTempos();
     static bool validName(const juce::String& fileName);
     bool extractSample(juce::ZipFile& archive, const juce::String& fileName,
         juce::String& error) const;

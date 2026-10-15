@@ -15,6 +15,14 @@ else()
   FetchContent_MakeAvailable(JUCE)
 endif()
 
+include(FetchContent)
+FetchContent_Declare(SoundTouch
+  GIT_REPOSITORY https://codeberg.org/soundtouch/soundtouch.git
+  GIT_TAG f738b1132ec1fd56efc90367898244cf52d9e6a5)
+set(SOUNDSTRETCH OFF CACHE BOOL "" FORCE)
+set(SOUNDTOUCH_DLL ON CACHE BOOL "" FORCE)
+FetchContent_MakeAvailable(SoundTouch)
+
 juce_add_plugin(PadsWorshipVST3
   COMPANY_NAME "ALEXANDRE AYRES"
   BUNDLE_ID "br.alexandreayres.padsworship"
@@ -31,6 +39,7 @@ juce_add_plugin(PadsWorshipVST3
   FORMATS VST3)
 
 target_sources(PadsWorshipVST3 PRIVATE
+  Source/DrumTempo.cpp
   Source/DrumPlayback.cpp
   Source/DrumKeyboardCapture.cpp
   Source/DrumKeys.cpp
@@ -55,6 +64,10 @@ target_link_libraries(PadsWorshipVST3 PRIVATE
   juce::juce_recommended_config_flags
   juce::juce_recommended_lto_flags
   juce::juce_recommended_warning_flags)
+add_dependencies(PadsWorshipVST3_VST3 SoundTouchDLL)
+add_custom_command(TARGET PadsWorshipVST3_VST3 POST_BUILD
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different
+    $<TARGET_FILE:SoundTouchDLL> $<TARGET_FILE_DIR:PadsWorshipVST3_VST3>)
 if(WIN32)
   target_link_libraries(PadsWorshipVST3 PRIVATE user32)
 endif()
@@ -64,6 +77,7 @@ option(PADS_BUILD_SMOKE "Build VST3 host smoke check" OFF)
 if(PADS_BUILD_SMOKE)
   juce_add_console_app(PadsWorshipSmoke PRODUCT_NAME "Pads Worship Smoke")
   target_sources(PadsWorshipSmoke PRIVATE
+    Source/DrumTempo.cpp
     Source/DrumKeys.cpp
     Source/DrumKeyboardCapture.cpp
     Source/DrumPlayback.cpp
@@ -82,6 +96,10 @@ if(PADS_BUILD_SMOKE)
     juce::juce_audio_utils
     juce::juce_recommended_config_flags
     juce::juce_recommended_warning_flags)
+  add_dependencies(PadsWorshipSmoke SoundTouchDLL)
+  add_custom_command(TARGET PadsWorshipSmoke POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+      $<TARGET_FILE:SoundTouchDLL> $<TARGET_FILE_DIR:PadsWorshipSmoke>)
   if(WIN32)
     target_link_libraries(PadsWorshipSmoke PRIVATE user32)
   endif()

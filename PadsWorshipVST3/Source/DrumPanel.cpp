@@ -54,7 +54,10 @@ void DrumBlock::paintLoopMarker(juce::Graphics& graphics, bool loop) const
         return;
     graphics.setColour(assignmentMode ? juce::Colours::black : juce::Colour(0xffffe548));
     graphics.setFont(juce::FontOptions(10.0f, juce::Font::bold));
-    graphics.drawText("LOOP", 4, 75, getWidth() - 8, 15, juce::Justification::centred);
+    const auto bpm = processor.getDrumSample(slot).originalBpm;
+    const auto text = bpm > 0 ? "LOOP " + juce::String(bpm, 0) + " BPM" : "LOOP BPM ?";
+    graphics.drawFittedText(text, 4, 75, getWidth() - 8, 15,
+        juce::Justification::centred, 1);
 }
 
 void DrumBlock::resized()
@@ -73,7 +76,10 @@ void DrumBlock::mouseDown(const juce::MouseEvent& event)
         return;
     grabKeyboardFocus();
     if (assignmentMode)
+    {
         processor.setDrumLoop(slot, !processor.getDrumSample(slot).loop);
+        if (onLoopChanged) onLoopChanged(slot);
+    }
     else
         processor.triggerDrum(slot);
     repaint();
@@ -98,6 +104,7 @@ DrumPanel::DrumPanel(PadsWorshipProcessor& owner) : processor(owner)
         auto block = std::make_unique<DrumBlock>(processor, slot, drumKeyForSlot(slot));
         block->onChoose = [this, slot] { chooseSample(slot); };
         block->onRemove = [this, slot] { confirmRemoveSample(slot); };
+        block->onLoopChanged = [this](int slot) { selectLoopBlock(slot); };
         addAndMakeVisible(*block);
         blocks[static_cast<size_t>(slot)] = std::move(block);
     }
@@ -113,6 +120,11 @@ DrumPanel::DrumPanel(PadsWorshipProcessor& owner) : processor(owner)
     drumVolume.setSliderStyle(juce::Slider::LinearHorizontal);
     drumVolume.setTextBoxStyle(juce::Slider::TextBoxRight, false, 55, 24);
     drumVolume.setRange(0, 1, 0.01);
+    bpmLabel.setText("BPM ORIGINAL", juce::dontSendNotification);
+    bpmLabel.setColour(juce::Label::textColourId, juce::Colours::white);
+    bpmEditor.setInputRestrictions(6, "0123456789.,");
+    bpmEditor.setTooltip("BPM do arquivo antes da sincronização. Digite e pressione Enter.");
+    bpmEditor.onReturnKey = [this] { applyOriginalBpm(); };
     volumeAttachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
         processor.parameters, "drumGain", drumVolume);
     followNotebook.setTooltip("Use com ASIO ou saída que ignora o volume do Windows. Em DirectSound, deixe desligado.");
@@ -124,6 +136,8 @@ DrumPanel::DrumPanel(PadsWorshipProcessor& owner) : processor(owner)
     addAndMakeVisible(loopButton);
     addAndMakeVisible(volumeLabel);
     addAndMakeVisible(drumVolume);
+    addAndMakeVisible(bpmLabel);
+    addAndMakeVisible(bpmEditor);
     addAndMakeVisible(followNotebook);
     setLoopAssignmentMode(false);
     refreshArmButton();
@@ -139,7 +153,7 @@ void DrumPanel::paint(juce::Graphics& graphics)
     graphics.setColour(juce::Colour(0xffaeb8d0));
     graphics.setFont(juce::FontOptions(13.0f));
     const auto instruction = assignmentMode
-        ? "MODO LOOP: clique nos blocos para marcar ou desmarcar."
+        ? "MODO LOOP+BPM: marque blocos; corrija o BPM original à direita, se necessário."
         : "DRUM PADS: escolha SOM, ative e toque com 1-0, - e =. Clique direito para remover.";
     graphics.drawText(instruction,
         9, 4, getWidth() - 18, 22, juce::Justification::centredLeft);
@@ -152,26 +166,58 @@ void DrumPanel::resized()
     for (int slot = 0; slot < DrumSampleBank::slotCount; ++slot)
         blocks[static_cast<size_t>(slot)]->setBounds(8 + slot * (width + gap), 64, width, 125);
     armButton.setBounds(8, 28, 122, 30);
-    loopButton.setBounds(136, 28, 120, 30);
-    exportButton.setBounds(262, 28, 130, 30);
-    importButton.setBounds(398, 28, 130, 30);
+    loopButton.setBounds(136, 28, 174, 30);
+    exportButton.setBounds(316, 28, 130, 30);
+    importButton.setBounds(452, 28, 130, 30);
     volumeLabel.setBounds(getWidth() - 317, 28, 133, 30);
     drumVolume.setBounds(getWidth() - 184, 28, 176, 30);
+    bpmLabel.setBounds(getWidth() - 317, 28, 140, 30);
+    bpmEditor.setBounds(getWidth() - 174, 29, 166, 28);
     followNotebook.setBounds(8, 196, 320, 26);
 }
 
 void DrumPanel::setLoopAssignmentMode(bool enabled)
 {
-    assignmentMode = enabled;
-    if (enabled)
+    if (enabled && !assignmentMode)
+    {
+        assignmentState.begin(processor.isDrumArmed());
         processor.setDrumArmed(false);
+    }
+    else if (!enabled && assignmentMode && assignmentState.shouldRestore())
+        processor.setDrumArmed(true);
+    assignmentMode = enabled;
+    volumeLabel.setVisible(!enabled);
+    drumVolume.setVisible(!enabled);
+    bpmLabel.setVisible(enabled);
+    bpmEditor.setVisible(enabled);
+    if (!enabled)
+        selectedBpmSlot = -1;
     armButton.setEnabled(!enabled);
     for (auto& block : blocks)
         block->setAssignmentMode(enabled);
-    loopButton.setButtonText(enabled ? "FECHAR LOOP" : "ATRIBUIR LOOP");
+    loopButton.setButtonText(enabled ? "FECHAR LOOP+BPM" : "ATRIBUIR LOOP+BPM");
     loopButton.setColour(juce::TextButton::buttonColourId,
         juce::Colour(enabled ? 0xffbda400 : 0xff38275d));
     repaint();
+}
+
+void DrumPanel::selectLoopBlock(int slot)
+{
+    selectedBpmSlot = slot;
+    const auto sample = processor.getDrumSample(slot);
+    bpmLabel.setText("BPM ORIGINAL " + drumKeyForSlot(slot), juce::dontSendNotification);
+    bpmEditor.setText(sample.originalBpm > 0 ? juce::String(sample.originalBpm, 1) : "",
+        juce::dontSendNotification);
+}
+
+void DrumPanel::applyOriginalBpm()
+{
+    if (selectedBpmSlot < 0)
+        return;
+    const auto bpm = bpmEditor.getText().replaceCharacter(',', '.').getFloatValue();
+    if (processor.setDrumOriginalBpm(selectedBpmSlot, bpm))
+        blocks[static_cast<size_t>(selectedBpmSlot)]->refresh();
+    bpmEditor.giveAwayKeyboardFocus();
 }
 
 void DrumPanel::refreshArmButton()

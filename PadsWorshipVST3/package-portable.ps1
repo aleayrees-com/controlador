@@ -10,6 +10,7 @@ $target = [System.IO.Path]::GetFullPath((Join-Path $dist 'Pads Worship.vst3'))
 $archive = Join-Path $dist 'Pads Worship VST3.zip'
 $source = Resolve-Path -LiteralPath $bundle -ErrorAction Stop
 $library = Resolve-Path -LiteralPath $LibraryPath -ErrorAction Stop
+$soundTouch = Resolve-Path -LiteralPath (Join-Path $PSScriptRoot 'build\release\_deps\soundtouch-src') -ErrorAction Stop
 
 if (-not $target.StartsWith($dist.TrimEnd('\') + '\', [System.StringComparison]::OrdinalIgnoreCase)) {
   throw "Destino invalido: $target; esperado dentro de $dist"
@@ -28,6 +29,20 @@ if ((Test-Path -LiteralPath $target) -or (Test-Path -LiteralPath $archive)) {
 }
 
 Copy-Item -LiteralPath $source.Path -Destination $target -Recurse
+$soundTouchDll = Join-Path $target 'Contents\x86_64-win\SoundTouchDLL.dll'
+if (-not (Test-Path -LiteralPath $soundTouchDll)) {
+  throw "Biblioteca de tempo ausente: $soundTouchDll; esperado SoundTouchDLL.dll"
+}
+$thirdParty = Join-Path $target 'Contents\Resources\ThirdParty'
+New-Item -ItemType Directory -Path $thirdParty -Force | Out-Null
+Copy-Item -LiteralPath (Join-Path $soundTouch.Path 'COPYING.TXT') -Destination (Join-Path $thirdParty 'SoundTouch-LICENSE.txt')
+Compress-Archive -LiteralPath @(
+  (Join-Path $soundTouch.Path 'include'),
+  (Join-Path $soundTouch.Path 'source'),
+  (Join-Path $soundTouch.Path 'CMakeLists.txt'),
+  (Join-Path $soundTouch.Path 'COPYING.TXT'),
+  (Join-Path $soundTouch.Path 'readme.md')
+) -DestinationPath (Join-Path $thirdParty 'SoundTouch-source.zip')
 $resourcePads = Join-Path $target 'Contents\Resources\Pads'
 New-Item -ItemType Directory -Path $resourcePads -Force | Out-Null
 & robocopy.exe $library.Path $resourcePads /E /COPY:DAT /DCOPY:DAT /R:2 /W:2 /MT:8 | Out-Null
@@ -41,3 +56,4 @@ $count = (Get-ChildItem -LiteralPath $resourcePads -Recurse -File -Filter '*.mp3
 Write-Output "VST3: $target"
 Write-Output "ZIP: $archive"
 Write-Output "MP3s: $count"
+$global:LASTEXITCODE = 0

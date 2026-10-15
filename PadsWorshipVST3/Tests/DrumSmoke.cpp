@@ -3,6 +3,8 @@
 #include "../Source/DrumPlayback.h"
 #include "../Source/DrumKeys.h"
 #include "../Source/DrumKeyboardCapture.h"
+#include "../Source/DrumTempo.h"
+#include "../Source/DrumAssignmentState.h"
 #include <cmath>
 #include <stdexcept>
 
@@ -25,14 +27,15 @@ void createTestWav(const juce::File& file)
         throw std::runtime_error("Nao gravou WAV de teste: " + file.getFullPathName().toStdString());
 }
 
-double renderDrumEnergy(pads::DrumPlayback& playback, int blocks, float gain)
+double renderDrumEnergy(pads::DrumPlayback& playback, int blocks,
+    float gain, double hostBpm = 0)
 {
     juce::AudioBuffer<float> output(2, 512);
     double energy = 0;
     for (int block = 0; block < blocks; ++block)
     {
         output.clear();
-        playback.render(output, 512, gain);
+        playback.render(output, 512, gain, hostBpm);
         for (int sample = 0; sample < 512; ++sample)
             energy += std::abs(output.getSample(0, sample));
         juce::Thread::sleep(5);
@@ -114,6 +117,53 @@ void verifyKeyboardCapture()
     capture.pollOnce();
     if (hits != 1)
         throw std::runtime_error("Trava nao bloqueou tecla");
+    capture.setArmed(true);
+    keys.down = 0;
+    capture.pollOnce();
+    for (int slot : { 8, 7, 6, 9 })
+    {
+        keys.down = static_cast<uint16_t>(1u << slot);
+        capture.pollOnce();
+        keys.down = 0;
+        capture.pollOnce();
+    }
+    if (hits != 35)
+        throw std::runtime_error("Sequencia rapida 9-8-7-0 perdeu teclas");
+}
+
+void verifyTempoAvailable(const juce::File& file)
+{
+    pads::DrumTempo tempo;
+    if (!tempo.available())
+        throw std::runtime_error("SoundTouchDLL ausente ao testar sincronizacao");
+    tempo.prepare(44100);
+    pads::DrumPlayback playback;
+    playback.prepare(44100, 512);
+    if (!playback.load(5, file, 120))
+        throw std::runtime_error("Nao carregou loop para BPM de teste");
+    playback.trigger(5, true);
+    juce::AudioBuffer<float> output(2, 512);
+    output.clear();
+    playback.render(output, 512, 0.8f, 90);
+    if (renderDrumEnergy(playback, 24, 0.8f, 90) <= 0)
+        throw std::runtime_error("Loop sincronizado ficou silencioso");
+    int crossings = 0;
+    float previous = 0;
+    for (int block = 0; block < 8; ++block)
+    {
+        output.clear();
+        playback.render(output, 512, 0.8f, 90);
+        for (int frame = 0; frame < 512; ++frame)
+        {
+            const auto current = output.getSample(0, frame);
+            crossings += previous <= 0 && current > 0 ? 1 : 0;
+            previous = current;
+        }
+    }
+    const auto frequency = crossings * 44100.0 / (8 * 512);
+    if (frequency < 370 || frequency > 470)
+        throw std::runtime_error("Sincronizacao mudou o pitch: "
+            + std::to_string(frequency) + " Hz; esperado 421 Hz");
 }
 
 void verifyRemovedAssignment(pads::DrumSampleBank& bank)
@@ -169,6 +219,13 @@ void verifyLegacyProjectMigration(const juce::File& folder,
 
 void verifyDrumWorkflow()
 {
+    pads::DrumAssignmentState assignment;
+    assignment.begin(true);
+    if (!assignment.shouldRestore())
+        throw std::runtime_error("Ativacao anterior nao foi guardada para atribuir loop");
+    assignment.begin(false);
+    if (assignment.shouldRestore())
+        throw std::runtime_error("Modo bloqueado nao deve religar drums");
     for (int slot = 0; slot < pads::DrumSampleBank::slotCount; ++slot)
         if (pads::drumSlotForKey(pads::drumKeyForSlot(slot)[0]) != slot)
             throw std::runtime_error("Mapa de tecla incorreto no bloco " + std::to_string(slot));
@@ -186,19 +243,23 @@ void verifyDrumWorkflow()
         throw std::runtime_error(error.toStdString());
     if (!original.setLoop(0, true, error))
         throw std::runtime_error("Nao salvou loop do bloco 1: " + error.toStdString());
+    if (!original.setOriginalBpm(0, 108.0f, error))
+        throw std::runtime_error("Nao salvou BPM original: " + error.toStdString());
     verifyLegacyProjectMigration(folder.getChildFile("legacy"), original);
     const auto zip = folder.getChildFile("kit.zip");
     if (!original.exportKit(zip, error))
         throw std::runtime_error(error.toStdString());
     pads::DrumSampleBank imported(folder.getChildFile("imported"));
     if (!imported.importKit(zip, error) || imported.sample(0).label != "kick"
-        || !imported.sample(0).loop)
+        || !imported.sample(0).loop || imported.sample(0).originalBpm != 108.0f)
         throw std::runtime_error("Kit importado incorretamente: " + error.toStdString());
     pads::DrumSampleBank reimported(folder.getChildFile("imported"));
-    if (reimported.sample(0).label != "kick")
+    if (reimported.sample(0).label != "kick"
+        || reimported.sample(0).originalBpm != 108.0f)
         throw std::runtime_error("Kit importado nao persistiu apos reabrir");
     verifyOneShot(imported.fileFor(0));
     verifyLoop(imported.fileFor(0));
+    verifyTempoAvailable(imported.fileFor(0));
     verifyKeyboardCapture();
     verifyRemovedAssignment(imported);
     if (folder.getParentDirectory() == temp)

@@ -45,6 +45,7 @@ double renderFor(juce::AudioPluginInstance& plugin, int milliseconds)
     }
     return energy;
 }
+
 }
 
 int main(int argc, char* argv[])

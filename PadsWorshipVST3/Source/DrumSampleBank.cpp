@@ -1,4 +1,6 @@
 #include "DrumSampleBank.h"
+#include "DrumTempo.h"
+#include <cmath>
 
 namespace pads
 {
@@ -23,6 +25,7 @@ void DrumSampleBank::loadLocalKit()
         return;
     restoreState(juce::ValueTree::fromXml(*xml));
     localKitLoaded = true;
+    upgradeLoopTempos();
 }
 
 bool DrumSampleBank::saveLocalKit(juce::String& error)
@@ -68,7 +71,8 @@ bool DrumSampleBank::assign(int slot, const juce::File& source, juce::String& er
     }
     juce::AudioFormatManager formats;
     formats.registerBasicFormats();
-    if (formats.createReaderFor(source) == nullptr)
+    std::unique_ptr<juce::AudioFormatReader> reader(formats.createReaderFor(source));
+    if (reader == nullptr)
     {
         error = "Formato inválido: " + source.getFullPathName() + "; esperado WAV ou MP3.";
         return false;
@@ -79,8 +83,9 @@ bool DrumSampleBank::assign(int slot, const juce::File& source, juce::String& er
         error = "Falha ao importar: " + source.getFullPathName() + "; esperado arquivo legível.";
         return false;
     }
-    return updateSample(slot,
-        { name, source.getFileNameWithoutExtension(), sample(slot).loop }, error);
+    const auto previous = sample(slot);
+    return updateSample(slot, { name, source.getFileNameWithoutExtension(), previous.loop,
+        previous.loop ? estimateBpm(folder.getChildFile(name)) : 0.0f }, error);
 }
 
 DrumSample DrumSampleBank::sample(int slot) const
@@ -95,7 +100,59 @@ bool DrumSampleBank::setLoop(int slot, bool enabled, juce::String& error)
         return false;
     auto selected = sample(slot);
     selected.loop = enabled;
+    if (enabled && selected.originalBpm <= 0 && fileFor(slot).existsAsFile())
+        selected.originalBpm = estimateBpm(fileFor(slot));
     return updateSample(slot, selected, error);
+}
+
+bool DrumSampleBank::setOriginalBpm(int slot, float bpm, juce::String& error)
+{
+    if (slot < 0 || slot >= slotCount || !std::isfinite(bpm) || bpm < 40 || bpm > 240)
+    {
+        error = "BPM inválido: " + juce::String(bpm) + "; esperado 40 a 240.";
+        return false;
+    }
+    auto selected = sample(slot);
+    selected.originalBpm = bpm;
+    return updateSample(slot, selected, error);
+}
+
+float DrumSampleBank::estimateBpm(const juce::File& file) const
+{
+    DrumTempo tempo;
+    const auto detected = tempo.detectBpm(file);
+    if (detected >= 40 && detected <= 240)
+        return detected;
+    juce::AudioFormatManager formats;
+    formats.registerBasicFormats();
+    std::unique_ptr<juce::AudioFormatReader> reader(formats.createReaderFor(file));
+    if (reader == nullptr || reader->sampleRate <= 0)
+        return 0;
+    const auto seconds = reader->lengthInSamples / reader->sampleRate;
+    if (seconds <= 0)
+        return 0;
+    float closest = 0;
+    for (int beats = 1; beats <= 32; beats *= 2)
+    {
+        const auto bpm = static_cast<float>(beats * 60.0 / seconds);
+        if (bpm >= 40 && bpm <= 240
+            && (closest == 0 || std::abs(bpm - 120) < std::abs(closest - 120)))
+            closest = bpm;
+    }
+    return closest;
+}
+
+void DrumSampleBank::upgradeLoopTempos()
+{
+    for (int slot = 0; slot < slotCount; ++slot)
+    {
+        const auto selected = sample(slot);
+        if (selected.loop && selected.originalBpm <= 0 && fileFor(slot).existsAsFile())
+        {
+            juce::String error;
+            setLoop(slot, true, error);
+        }
+    }
 }
 
 bool DrumSampleBank::clear(int slot, juce::String& error)
@@ -122,6 +179,7 @@ juce::ValueTree DrumSampleBank::saveState() const
         child.setProperty("file", selected.fileName, nullptr);
         child.setProperty("label", selected.label, nullptr);
         child.setProperty("loop", selected.loop, nullptr);
+        child.setProperty("originalBpm", selected.originalBpm, nullptr);
         state.addChild(child, -1, nullptr);
     }
     return state;
@@ -139,6 +197,7 @@ void DrumSampleBank::restoreState(const juce::ValueTree& saved)
             continue;
         auto& selected = samples[static_cast<size_t>(slot)];
         selected.loop = static_cast<bool>(child.getProperty("loop", false));
+        selected.originalBpm = static_cast<float>(child.getProperty("originalBpm", 0.0f));
         if (!validName(fileName) || !folder.getChildFile(fileName).existsAsFile())
             continue;
         selected.fileName = fileName;
@@ -152,7 +211,10 @@ bool DrumSampleBank::restoreProjectState(const juce::ValueTree& saved,
     if (localKitLoaded || !saved.isValid())
         return true;
     restoreState(saved);
-    return saveLocalKit(error);
+    if (!saveLocalKit(error))
+        return false;
+    upgradeLoopTempos();
+    return true;
 }
 
 bool DrumSampleBank::exportKit(const juce::File& zip, juce::String& error) const
