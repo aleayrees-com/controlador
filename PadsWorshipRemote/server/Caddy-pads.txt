@@ -1,0 +1,4 @@
+pads.ayresads.com.br {
+  import security_headers
+  reverse_proxy 172.16.1.1:8767
+}
