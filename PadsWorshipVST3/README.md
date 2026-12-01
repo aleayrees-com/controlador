@@ -78,13 +78,42 @@ a licença e o código-fonte correspondente acompanham o pacote VST3 em
 `Contents\Resources\ThirdParty`. O código upstream está em
 https://codeberg.org/soundtouch/soundtouch (commit f738b1132ec1fd56efc90367898244cf52d9e6a5).
 
-Em DirectSound e outras saídas compartilhadas, o volume do notebook já atua
-no áudio do REAPER. Se usar ASIO ou uma saída que ignore o volume do Windows,
-marque SEGUIR VOLUME DO NOTE (ASIO) para aplicar esse controle ao VST. Deixe
-desmarcado em saídas que já acompanham o Windows, evitando atenuação dupla.
+O VST sempre acompanha o volume geral e o mudo do notebook, inclusive nos
+quatro pads contínuos e nos drum pads. Não há opção para desligar esse vínculo.
 
-Os 144 MP3s ficam em Pads Worship.vst3\Contents\Resources\Pads. O bundle
-completo tem cerca de 1,8 GiB de áudio e não depende do aplicativo Windows.
+Os 48 MP3s da biblioteca Continuous Pads ficam em
+`Pads Worship.vst3\Contents\Resources\Pads`: Ambients Worship, Cathedral Pad,
+Cinematic Pads e Feedback Pad, cada um com 12 tons. São os primeiros 120
+segundos dos arquivos originais, cortados em quadros MP3 sem recompressão.
+O VST toca a introdução uma vez e repete o trecho a partir do segundo 10.
+A junção musical no fim desses arquivos ainda precisa ser conferida por audição
+no REAPER antes do uso ao vivo. Projetos que selecionavam uma das oito famílias
+retiradas precisam escolher uma das quatro disponíveis.
+
+## Controle pelo celular
+
+O VST inclui `Pads Worship Remote.exe` dentro da pasta Resources e inicia o
+controle do celular em segundo plano. No VST, clique em CELULAR / QR para
+abrir a configuração em um pop-up. Escaneie o QR Code com o celular: o link abre e
+autoriza o controle automaticamente, sem digitar PIN. O QR dura cerca de
+90 segundos e só aceita um pareamento. Sem câmera, abra o link completo do
+notebook e digite o PIN de quatro dígitos. Ele muda a cada dois minutos e
+aceita até cinco erros por código. O pareamento fica salvo no celular e no
+notebook, então não é preciso repeti-lo na próxima abertura. Um novo
+pareamento substitui o celular anterior. ESQUECER CELULAR revoga o acesso
+após dois cliques de confirmação. O áudio continua no REAPER; o celular
+envia somente comandos.
+O controle local funciona pelo ponto de acesso do celular, sem internet.
+O link `pads.ayresads.com.br` funciona pela internet somente após o
+proprietário do portal cadastrar o notebook e instalar nele sua configuração
+individual. Cada notebook tem um identificador e uma chave exclusivos.
+Na primeira execução local, permita acesso no Firewall do Windows para a rede
+do ponto de acesso. O BPM mostrado no celular vem do REAPER e é alterado nele.
+Fechar a janela de configuração do notebook apenas a esconde; o controle
+segue em segundo plano. Quando o VST sai do REAPER, a interface do celular
+fica cinza e bloqueia comandos; ao reabrir o VST, o celular autorizado volta
+automaticamente. O acesso manual exige o link individual exibido pelo VST,
+pois o portal atende vários notebooks.
 
 ## Compilação
 

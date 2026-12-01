@@ -49,9 +49,7 @@ private:
     juce::Slider drumVolume;
     juce::Label bpmLabel;
     juce::TextEditor bpmEditor;
-    juce::ToggleButton followNotebook { "SEGUIR VOLUME DO NOTE (ASIO)" };
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> volumeAttachment;
-    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> notebookAttachment;
     std::unique_ptr<juce::FileChooser> chooser;
     bool assignmentMode = false;
     DrumAssignmentState assignmentState;

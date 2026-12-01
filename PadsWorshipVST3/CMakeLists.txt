@@ -49,9 +49,12 @@ target_sources(PadsWorshipVST3 PRIVATE
   Source/NoteInput.cpp
   Source/PadCatalog.cpp
   Source/PadLayer.cpp
+  Source/PhoneSetupClient.cpp
+  Source/PhoneSetupPanel.cpp
   Source/PluginEditor.cpp
   Source/PluginDrumTiming.cpp
-  Source/PluginProcessor.cpp)
+  Source/PluginProcessor.cpp
+  Source/RemoteLink.cpp)
 target_include_directories(PadsWorshipVST3 PRIVATE Source)
 if(MSVC)
   target_compile_options(PadsWorshipVST3 PRIVATE /utf-8)

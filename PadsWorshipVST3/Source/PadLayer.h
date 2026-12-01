@@ -22,6 +22,7 @@ private:
     std::unique_ptr<juce::AudioFormatReaderSource> source;
     juce::int64 totalSamples;
     juce::int64 loopStart;
+    juce::int64 virtualPosition = 0;
 };
 
 class PlaybackVoice final

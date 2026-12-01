@@ -3,6 +3,7 @@
 #include "DrumSampleBank.h"
 #include "DrumTempo.h"
 #include <array>
+#include <optional>
 
 namespace pads
 {
@@ -36,12 +37,22 @@ private:
     std::unique_ptr<juce::PositionableAudioSource> source;
     juce::AudioTransportSource transport;
     juce::AudioBuffer<float> scratch { 2, 16384 };
+    std::array<std::optional<double>, 32> oneShotPositions {};
     DrumTempo tempo;
     float originalBpm = 0.0f;
+    double sourceRate = 44100.0;
+    double hostRate = 44100.0;
+    size_t nextOneShot = 0;
     bool silenced = false;
     bool loopActive = false;
+    bool oneShotMode = false;
     void renderChunk(juce::AudioBuffer<float>& output, int offset,
         int samples, float gain, double hostBpm);
+    void startOneShot();
+    void mixOneShotFrame(juce::AudioBuffer<float>& output, int frame,
+        double position, float gain) const;
+    void renderOneShots(juce::AudioBuffer<float>& output, int samples,
+        float gain, int startOffset);
     static bool loadShortSample(juce::AudioFormatReader& reader,
         juce::AudioBuffer<float>& decoded);
 };

@@ -2,6 +2,7 @@
 #include <JuceHeader.h>
 #include "PluginProcessor.h"
 #include "DrumPanel.h"
+#include "PhoneSetupPanel.h"
 #include <array>
 
 namespace pads
@@ -26,6 +27,11 @@ public:
 
 private:
     PadsWorshipProcessor& processor;
+    PhoneSetupClient phoneClient;
+    PhonePopupLayer phonePopup;
+    PhoneSetupPanel phonePanel;
+    bool phoneExpanded = false;
+    juce::TextButton phoneToggle { "CELULAR / QR" };
     juce::Label title;
     juce::Label subtitle;
     juce::Label toneLabel;
@@ -59,5 +65,6 @@ private:
     void listBoxItemClicked(int row, const juce::MouseEvent&) override;
     void returnKeyPressed(int row) override;
     void configureChannels();
+    void setPhoneExpanded(bool expanded);
 };
 }

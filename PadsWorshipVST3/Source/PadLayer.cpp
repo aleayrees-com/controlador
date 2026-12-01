@@ -32,6 +32,7 @@ void IntroLoopSource::getNextAudioBlock(const juce::AudioSourceChannelInfo& info
             break;
         source->getNextAudioBlock({ info.buffer, info.startSample + written, count });
         written += count;
+        virtualPosition += count;
     }
     if (written < info.numSamples)
         info.buffer->clear(info.startSample + written, info.numSamples - written);
@@ -39,10 +40,15 @@ void IntroLoopSource::getNextAudioBlock(const juce::AudioSourceChannelInfo& info
 
 void IntroLoopSource::setNextReadPosition(juce::int64 position)
 {
-    source->setNextReadPosition(position);
+    virtualPosition = std::max<juce::int64>(0, position);
+    // JUCE read-ahead requests absolute positions after EOF; map them into the loop tail.
+    const auto cycle = std::max<juce::int64>(1, totalSamples - loopStart);
+    const auto mapped = virtualPosition < totalSamples ? virtualPosition
+        : loopStart + (virtualPosition - totalSamples) % cycle;
+    source->setNextReadPosition(mapped);
 }
 
-juce::int64 IntroLoopSource::getNextReadPosition() const { return source->getNextReadPosition(); }
+juce::int64 IntroLoopSource::getNextReadPosition() const { return virtualPosition; }
 juce::int64 IntroLoopSource::getTotalLength() const { return totalSamples; }
 bool IntroLoopSource::isLooping() const { return true; }
 

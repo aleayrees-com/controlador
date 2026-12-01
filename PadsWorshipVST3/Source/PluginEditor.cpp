@@ -12,12 +12,14 @@ void PadFader::mouseWheelMove(const juce::MouseEvent&,
 }
 
 PadsWorshipEditor::PadsWorshipEditor(PadsWorshipProcessor& owner)
-    : AudioProcessorEditor(&owner), processor(owner), drumPanel(owner)
+    : AudioProcessorEditor(&owner), processor(owner), phonePanel(phoneClient), drumPanel(owner)
 {
     setSize(1040, 700);
     setWantsKeyboardFocus(true);
     configureHeader();
     configureChannels();
+    phoneClient.start();
+    phoneClient.launchCompanion();
     startTimerHz(10);
 }
 
@@ -45,17 +47,31 @@ void PadsWorshipEditor::configureHeader()
         processor.parameters, "transition", transition);
     stopAll.setColour(juce::TextButton::buttonColourId, juce::Colour(0xff672d51));
     stopAll.onClick = [this] { processor.stopAll(); };
+    phoneToggle.setColour(juce::TextButton::buttonColourId, juce::Colour(0xff235f70));
+    phoneToggle.onClick = [this] { setPhoneExpanded(!phoneExpanded); };
     credit.setText("PADS CRIADOS POR ALEXANDRE AYRES", juce::dontSendNotification);
     credit.setColour(juce::Label::textColourId, juce::Colour(0xff8d99b4));
     status.setColour(juce::Label::textColourId, juce::Colour(0xff8d99b4));
-    const std::array<juce::Component*, 11> components {
+    const std::array<juce::Component*, 12> components {
         &title, &subtitle, &toneLabel, &noteLabel, &transitionLabel,
-        &toneButton, &noteInput, &transition, &stopAll, &credit, &status
+        &toneButton, &noteInput, &transition, &stopAll, &credit, &status, &phoneToggle
     };
     for (auto* component : components)
         addAndMakeVisible(component);
     addChildComponent(toneList);
     addAndMakeVisible(drumPanel);
+    addChildComponent(phonePopup);
+    phonePopup.addAndMakeVisible(phonePanel);
+    phonePanel.onClose = [this] { setPhoneExpanded(false); };
+}
+
+void PadsWorshipEditor::setPhoneExpanded(bool expanded)
+{
+    phoneExpanded = expanded;
+    phonePopup.setVisible(expanded);
+    phoneToggle.setButtonText("CELULAR / QR");
+    if (expanded)
+        phonePopup.toFront(true);
 }
 
 bool PadsWorshipEditor::keyPressed(const juce::KeyPress& key)
@@ -226,6 +242,7 @@ void PadsWorshipEditor::resized()
 {
     title.setBounds(26, 20, 350, 42);
     subtitle.setBounds(26, 62, 560, 24);
+    phoneToggle.setBounds(392, 24, 170, 38);
     toneLabel.setBounds(610, 20, 90, 20);
     toneButton.setBounds(610, 45, 80, 38);
     // A lista fica dentro do editor para não ser cortada pela borda da tela.
@@ -236,6 +253,8 @@ void PadsWorshipEditor::resized()
     transition.setBounds(800, 45, 120, 38);
     stopAll.setBounds(928, 45, 90, 38);
     drumPanel.setBounds(24, 94, getWidth() - 48, 232);
+    phonePopup.setBounds(getLocalBounds());
+    phonePanel.setBounds(40, 202, getWidth() - 80, 275);
     const auto width = (getWidth() - 48) / 4;
     for (int slot = 0; slot < 4; ++slot)
     {
@@ -262,5 +281,7 @@ void PadsWorshipEditor::timerCallback()
         button.setColour(juce::TextButton::buttonColourId,
             juce::Colour(playing ? 0xff672d51 : 0xff38275d));
     }
+    if (phoneExpanded)
+        phonePanel.refresh();
 }
 }

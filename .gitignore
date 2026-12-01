@@ -10,6 +10,8 @@
 !/PadsWorshipPlayer/**
 !/PadsWorshipVST3/
 !/PadsWorshipVST3/**
+!/PadsWorshipRemote/
+!/PadsWorshipRemote/**
 !/dist/
 /dist/**
 !/dist/StomperAYRES-Foot-Display-Native.exe
@@ -24,6 +26,12 @@
 /PadsWorshipPlayer/.tools/
 /PadsWorshipVST3/build/
 /PadsWorshipVST3/dist/
+/PadsWorshipRemote/.venv/
+/PadsWorshipRemote/build/
+/PadsWorshipRemote/dist/
+/PadsWorshipRemote/__pycache__/
+/PadsWorshipRemote/tests/__pycache__/
+*.spec
 
 # Build outputs and dependency folders
 /StomperAYRES_JUCE/build/

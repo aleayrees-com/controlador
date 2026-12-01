@@ -1,5 +1,6 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
+#include "RemoteLink.h"
 #include <stdexcept>
 
 namespace pads
@@ -52,8 +53,6 @@ PadsWorshipProcessor::createLayout(const Catalog& catalog)
     layout.add(std::make_unique<juce::AudioParameterFloat>(
         juce::ParameterID { "drumGain", 1 }, "Volume drums",
         juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f), 0.8f));
-    layout.add(std::make_unique<juce::AudioParameterBool>(
-        juce::ParameterID { "followWindows", 1 }, "Seguir volume notebook (ASIO)", false));
     auto names = catalog.getFamilyNames();
     if (names.isEmpty())
         names.add("Pads ausentes");
@@ -88,12 +87,14 @@ PadsWorshipProcessor::PadsWorshipProcessor()
         ? juce::String(catalog.getFamilyCount()) + " tipos de pad carregados"
         : juce::String::fromUTF8("Biblioteca Pads não encontrada no pacote VST3");
     loadDrumSounds();
+    remoteLink = std::make_unique<RemoteLink>(*this);
     startTimerHz(20);
 }
 
 PadsWorshipProcessor::~PadsWorshipProcessor()
 {
     stopTimer();
+    remoteLink.reset();
     loadPool.removeAllJobs(true, 5000);
     for (auto& layer : layers)
         layer.clear();
@@ -284,6 +285,7 @@ void PadsWorshipProcessor::requestLoad(int slot, int family, int tone)
 
 void PadsWorshipProcessor::timerCallback()
 {
+    dispatchRemoteCommands();
     if (!prepared.load())
         return;
     refreshNotebookVolume();
@@ -312,11 +314,6 @@ void PadsWorshipProcessor::timerCallback()
 
 void PadsWorshipProcessor::refreshNotebookVolume()
 {
-    if (!parameterEnabled("followWindows"))
-    {
-        notebookVolume.store(1.0f);
-        return;
-    }
     const auto now = juce::Time::getMillisecondCounter();
     if (now - lastVolumePoll < 250)
         return;
@@ -376,6 +373,7 @@ void PadsWorshipProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
         layers[static_cast<size_t>(slot)].render(buffer, buffer.getNumSamples(), gain);
     }
     const auto clock = currentHostClock();
+    hostBpm.store(clock.bpm, std::memory_order_relaxed);
     const auto offsets = dispatchDrumTriggers(clock, buffer.getNumSamples());
     drumPlayback.render(buffer, buffer.getNumSamples(), drumGainParameter->load(),
         clock.bpm, offsets);
@@ -418,6 +416,98 @@ void PadsWorshipProcessor::setStateInformation(const void* data, int size)
     for (auto& layer : layers)
         layer.clear();
     reloadNeeded.store(true);
+}
+
+juce::var PadsWorshipProcessor::remoteLayerSnapshot(int slot) const
+{
+    const auto suffix = juce::String(slot + 1);
+    auto* layer = new juce::DynamicObject();
+    layer->setProperty("family", parameterIndex("family" + suffix));
+    layer->setProperty("gain", parameters.getRawParameterValue("gain" + suffix)->load());
+    layer->setProperty("play", parameterEnabled("play" + suffix));
+    return juce::var(layer);
+}
+
+juce::var PadsWorshipProcessor::remoteDrumSnapshot(int slot) const
+{
+    const auto sample = getDrumSample(slot);
+    auto* drum = new juce::DynamicObject();
+    drum->setProperty("label", sample.label);
+    drum->setProperty("loop", sample.loop);
+    drum->setProperty("playing", isDrumPlaying(slot));
+    return juce::var(drum);
+}
+
+juce::var PadsWorshipProcessor::remoteSnapshot() const
+{
+    auto* state = new juce::DynamicObject();
+    state->setProperty("tone", parameterIndex("tone"));
+    state->setProperty("drumGain", drumGainParameter->load());
+    state->setProperty("armed", isDrumArmed());
+    state->setProperty("bpm", hostBpm.load(std::memory_order_relaxed));
+    juce::Array<juce::var> tones, families, layerStates, drums;
+    for (const auto& tone : Catalog::getToneNames()) tones.add(tone);
+    for (const auto& family : catalog.getFamilyNames()) families.add(family);
+    for (int slot = 0; slot < 4; ++slot) layerStates.add(remoteLayerSnapshot(slot));
+    for (int slot = 0; slot < DrumSampleBank::slotCount; ++slot) drums.add(remoteDrumSnapshot(slot));
+    state->setProperty("tones", juce::var(tones));
+    state->setProperty("families", juce::var(families));
+    state->setProperty("layers", juce::var(layerStates));
+    state->setProperty("drums", juce::var(drums));
+    return juce::var(state);
+}
+
+void PadsWorshipProcessor::enqueueRemoteCommand(const juce::var& command)
+{
+    const auto* object = command.getDynamicObject();
+    if (object == nullptr)
+        return;
+    if (object->getProperty("cmd").toString() == "drum")
+    {
+        triggerDrum(static_cast<int>(object->getProperty("slot")));
+        return;
+    }
+    std::scoped_lock guard(remoteMutex);
+    if (remoteCommands.size() < 128)
+        remoteCommands.push_back(command);
+}
+
+void PadsWorshipProcessor::dispatchRemoteCommands()
+{
+    std::vector<juce::var> commands;
+    {
+        std::scoped_lock guard(remoteMutex);
+        commands.swap(remoteCommands);
+    }
+    for (const auto& command : commands)
+        applyRemoteCommand(command);
+}
+
+void PadsWorshipProcessor::setRemoteParameter(const juce::String& id, float value)
+{
+    if (auto* parameter = parameters.getParameter(id))
+        parameter->setValueNotifyingHost(parameter->convertTo0to1(value));
+}
+
+void PadsWorshipProcessor::applyRemoteCommand(const juce::var& command)
+{
+    const auto* object = command.getDynamicObject();
+    if (object == nullptr)
+        return;
+    const auto name = object->getProperty("cmd").toString();
+    const auto slot = static_cast<int>(object->getProperty("slot"));
+    const auto value = static_cast<float>(object->getProperty("value"));
+    if (name == "stop") { stopAll(); return; }
+    if (name == "arm") { setDrumArmed(value >= 0.5f); return; }
+    if (name == "tone") { setRemoteParameter("tone", juce::jlimit(0.0f, 11.0f, value)); return; }
+    if (name == "drumGain") { setRemoteParameter("drumGain", juce::jlimit(0.0f, 1.0f, value)); return; }
+    if (slot < 0 || slot >= 4)
+        return;
+    const auto suffix = juce::String(slot + 1);
+    if (name == "family") setRemoteParameter("family" + suffix,
+        juce::jlimit(0.0f, static_cast<float>(catalog.getFamilyCount() - 1), value));
+    if (name == "gain") setRemoteParameter("gain" + suffix, juce::jlimit(0.0f, 1.0f, value));
+    if (name == "play") setRemoteParameter("play" + suffix, value >= 0.5f ? 1.0f : 0.0f);
 }
 }
 

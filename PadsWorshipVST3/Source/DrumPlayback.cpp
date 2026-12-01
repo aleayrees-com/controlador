@@ -43,9 +43,25 @@ bool DrumVoice::load(const juce::File& file, juce::TimeSliceThread& thread,
     transport.prepareToPlay(blockSize, sampleRate);
     tempo.prepare(sampleRate);
     originalBpm = bpm;
+    sourceRate = rate;
+    hostRate = sampleRate;
+    oneShotPositions.fill(std::nullopt);
     silenced = false;
     loopActive = false;
+    oneShotMode = false;
     return true;
+}
+
+void DrumVoice::startOneShot()
+{
+    for (auto& position : oneShotPositions)
+        if (!position.has_value())
+        {
+            position = 0.0;
+            return;
+        }
+    oneShotPositions[nextOneShot] = 0.0;
+    nextOneShot = (nextOneShot + 1) % oneShotPositions.size();
 }
 
 DrumTriggerResult DrumVoice::trigger(bool loopEnabled)
@@ -59,6 +75,16 @@ DrumTriggerResult DrumVoice::trigger(bool loopEnabled)
         loopActive = false;
         return DrumTriggerResult::stopped;
     }
+    if (!loopEnabled && sampleMemory.getNumSamples() > 0)
+    {
+        oneShotMode = true;
+        loopActive = false;
+        silenced = false;
+        startOneShot();
+        return DrumTriggerResult::started;
+    }
+    oneShotPositions.fill(std::nullopt);
+    oneShotMode = false;
     source->setLooping(loopEnabled);
     tempo.reset();
     silenced = false;
@@ -66,6 +92,40 @@ DrumTriggerResult DrumVoice::trigger(bool loopEnabled)
     transport.setPosition(0.0);
     transport.start();
     return DrumTriggerResult::started;
+}
+
+void DrumVoice::mixOneShotFrame(juce::AudioBuffer<float>& output, int frame,
+    double position, float gain) const
+{
+    const auto length = sampleMemory.getNumSamples();
+    const auto index = static_cast<int>(position);
+    const auto next = std::min(index + 1, length - 1);
+    const auto blend = static_cast<float>(position - index);
+    for (int channel = 0; channel < 2; ++channel)
+    {
+        const auto first = sampleMemory.getSample(channel, index);
+        const auto last = sampleMemory.getSample(channel, next);
+        output.addSample(channel, frame, (first + (last - first) * blend) * gain);
+    }
+}
+
+void DrumVoice::renderOneShots(juce::AudioBuffer<float>& output, int samples,
+    float gain, int startOffset)
+{
+    const auto length = sampleMemory.getNumSamples();
+    const auto step = sourceRate / hostRate;
+    for (auto& position : oneShotPositions)
+    {
+        if (!position.has_value())
+            continue;
+        for (int frame = startOffset; frame < samples && *position < length; ++frame)
+        {
+            mixOneShotFrame(output, frame, *position, gain);
+            *position += step;
+        }
+        if (*position >= length)
+            position.reset();
+    }
 }
 
 void DrumVoice::renderChunk(juce::AudioBuffer<float>& output,
@@ -84,7 +144,14 @@ void DrumVoice::render(juce::AudioBuffer<float>& output, int samples,
     float gain, double hostBpm, int startOffset)
 {
     const juce::ScopedLock guard(voiceLock);
-    if (source == nullptr || silenced || !transport.isPlaying())
+    if (source == nullptr || silenced)
+        return;
+    if (oneShotMode)
+    {
+        renderOneShots(output, samples, gain, startOffset);
+        return;
+    }
+    if (!transport.isPlaying())
         return;
     for (int offset = startOffset; offset < samples; offset += scratch.getNumSamples())
         renderChunk(output, offset, std::min(samples - offset, scratch.getNumSamples()), gain,
@@ -100,8 +167,12 @@ void DrumVoice::setOriginalBpm(float bpm)
 bool DrumVoice::isPlaying() const
 {
     const juce::ScopedLock guard(voiceLock);
-    return source != nullptr && !silenced && transport.isPlaying()
-        && !transport.hasStreamFinished();
+    if (source == nullptr || silenced)
+        return false;
+    if (oneShotMode)
+        return std::any_of(oneShotPositions.begin(), oneShotPositions.end(),
+            [](const auto& position) { return position.has_value(); });
+    return transport.isPlaying() && !transport.hasStreamFinished();
 }
 
 void DrumVoice::stop()
@@ -110,6 +181,7 @@ void DrumVoice::stop()
     // Transport::stop waits for an audio callback; muting here keeps the UI responsive.
     silenced = true;
     loopActive = false;
+    oneShotPositions.fill(std::nullopt);
 }
 
 void DrumVoice::clear()
@@ -120,6 +192,8 @@ void DrumVoice::clear()
     sampleMemory.setSize(0, 0);
     silenced = false;
     loopActive = false;
+    oneShotMode = false;
+    oneShotPositions.fill(std::nullopt);
 }
 
 void DrumVoice::prepare(double sampleRate, int blockSize)
@@ -127,6 +201,7 @@ void DrumVoice::prepare(double sampleRate, int blockSize)
     const juce::ScopedLock guard(voiceLock);
     if (source != nullptr)
         transport.prepareToPlay(blockSize, sampleRate);
+    hostRate = sampleRate;
     tempo.prepare(sampleRate);
 }
 

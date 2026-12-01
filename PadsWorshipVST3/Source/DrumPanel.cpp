@@ -129,9 +129,6 @@ DrumPanel::DrumPanel(PadsWorshipProcessor& owner) : processor(owner)
     bpmEditor.onReturnKey = [this] { applyOriginalBpm(); };
     volumeAttachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
         processor.parameters, "drumGain", drumVolume);
-    followNotebook.setTooltip("Use com ASIO ou saída que ignora o volume do Windows. Em DirectSound, deixe desligado.");
-    notebookAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(
-        processor.parameters, "followWindows", followNotebook);
     addAndMakeVisible(exportButton);
     addAndMakeVisible(importButton);
     addAndMakeVisible(armButton);
@@ -140,7 +137,6 @@ DrumPanel::DrumPanel(PadsWorshipProcessor& owner) : processor(owner)
     addAndMakeVisible(drumVolume);
     addAndMakeVisible(bpmLabel);
     addAndMakeVisible(bpmEditor);
-    addAndMakeVisible(followNotebook);
     setLoopAssignmentMode(false);
     refreshArmButton();
     startTimerHz(60);
@@ -175,7 +171,6 @@ void DrumPanel::resized()
     drumVolume.setBounds(getWidth() - 184, 28, 176, 30);
     bpmLabel.setBounds(getWidth() - 317, 28, 140, 30);
     bpmEditor.setBounds(getWidth() - 174, 29, 166, 28);
-    followNotebook.setBounds(8, 196, 320, 26);
 }
 
 void DrumPanel::setLoopAssignmentMode(bool enabled)

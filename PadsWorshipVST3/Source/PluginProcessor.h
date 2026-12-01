@@ -11,6 +11,7 @@
 
 namespace pads
 {
+class RemoteLink;
 class PadsWorshipProcessor final : public juce::AudioProcessor, private juce::Timer
 {
     Catalog catalog;
@@ -51,6 +52,10 @@ public:
     bool isDrumArmed() const;
     /** Reports whether a block should glow; e.g. isDrumPlaying(0). */
     bool isDrumPlaying(int slot) const;
+    /** Reports remote controls to the phone bridge; e.g. remoteSnapshot(). */
+    juce::var remoteSnapshot() const;
+    /** Queues a validated phone command off the audio thread; e.g. enqueueRemoteCommand(json). */
+    void enqueueRemoteCommand(const juce::var& command);
 
     const juce::String getName() const override;
     bool acceptsMidi() const override;
@@ -92,6 +97,10 @@ private:
     std::atomic<bool> prepared { false };
     std::atomic<bool> reloadNeeded { false };
     std::atomic<float> notebookVolume { 1.0f };
+    std::atomic<double> hostBpm { 0.0 };
+    std::unique_ptr<RemoteLink> remoteLink;
+    mutable std::mutex remoteMutex;
+    std::vector<juce::var> remoteCommands;
     juce::SmoothedValue<float> notebookGainSmoother;
     uint32_t lastVolumePoll = 0;
     mutable std::mutex statusMutex;
@@ -112,5 +121,10 @@ private:
     void clearDrumTriggers();
     HostLoopClock currentHostClock() const;
     void refreshNotebookVolume();
+    void dispatchRemoteCommands();
+    void applyRemoteCommand(const juce::var& command);
+    void setRemoteParameter(const juce::String& id, float value);
+    juce::var remoteLayerSnapshot(int slot) const;
+    juce::var remoteDrumSnapshot(int slot) const;
 };
 }
